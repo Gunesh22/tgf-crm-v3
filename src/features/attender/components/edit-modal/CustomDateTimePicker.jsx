@@ -30,6 +30,68 @@ export const CustomDateTimePicker = ({
   const [showDatePicker, setShowDatePicker] = useState(autoOpenDate);
   const [showTimePicker, setShowTimePicker] = useState(false);
 
+  // Compute scheduled callback counts from localStorage cache (0ms, zero extra bandwidth)
+  const { dateCounts, hourCounts } = useMemo(() => {
+    const dCounts = {};
+    const hCounts = {};
+    if (typeof window === "undefined" || !window.localStorage) {
+      return { dateCounts: dCounts, hourCounts: hCounts };
+    }
+    try {
+      let currentUserId = null;
+      const rawUser = window.localStorage.getItem("crm_user");
+      if (rawUser) {
+        const parsedUser = JSON.parse(rawUser);
+        currentUserId = parsedUser?.id || null;
+      }
+
+      const targetKeys = currentUserId && window.localStorage.getItem(`attender_call_logs_${currentUserId}`)
+        ? [`attender_call_logs_${currentUserId}`]
+        : Object.keys(window.localStorage).filter(k => k.startsWith("attender_call_logs_"));
+
+      const seenIds = new Set();
+      for (const key of targetKeys) {
+        const raw = window.localStorage.getItem(key);
+        if (!raw) continue;
+        const list = JSON.parse(raw);
+        if (!Array.isArray(list)) continue;
+
+        for (const lead of list) {
+          const leadId = lead?.id || lead?._id;
+          if (leadId) {
+            if (seenIds.has(leadId)) continue;
+            seenIds.add(leadId);
+          }
+
+          const attState = currentUserId && lead?.attenderStates?.[currentUserId];
+          const rawDate = (attState && attState.callbackDate !== undefined) ? attState.callbackDate : lead?.callbackDate;
+          const rawTime = (attState && attState.callbackTime !== undefined) ? attState.callbackTime : lead?.callbackTime;
+          const rawStatus = (attState && attState.callbackStatus !== undefined) ? attState.callbackStatus : lead?.callbackStatus;
+
+          if (!rawDate) continue;
+          const statusLower = String(rawStatus || "").trim().toLowerCase();
+          if (statusLower === "completed" || statusLower === "done") continue;
+
+          const dateMatch = String(rawDate).match(/(\d{4}-\d{2}-\d{2})/);
+          if (!dateMatch) continue;
+          const dStr = dateMatch[1];
+          dCounts[dStr] = (dCounts[dStr] || 0) + 1;
+
+          if (rawTime) {
+            const parsedT = parseTimeTo3Boxes(String(rawTime));
+            if (parsedT?.hour && parsedT?.period) {
+              const hKey = `${dStr}|${String(parseInt(parsedT.hour, 10) || 12).padStart(2, "0")}_${parsedT.period}`;
+              hCounts[hKey] = (hCounts[hKey] || 0) + 1;
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed localStorage cache
+    }
+    return { dateCounts: dCounts, hourCounts: hCounts };
+  }, [showDatePicker, showTimePicker, dateValue, timeValue]);
+
   const getTodayStr = () => {
     return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   };
@@ -368,8 +430,41 @@ export const CustomDateTimePicker = ({
                              themeColor === "sky" ? "border-sky-500" :
                              "border-blue-500";
 
+  const formatShortDayLabel = (dStr) => {
+    if (!dStr || !/^\d{4}-\d{2}-\d{2}$/.test(dStr)) return "";
+    const [y, m, d] = dStr.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  };
+
+  const getBadgeToneClass = (count) => {
+    if (count >= 16) return "bg-rose-50 border-rose-200 text-rose-700";
+    if (count > 0) {
+      if (themeColor === "emerald") return "bg-emerald-50 border-emerald-200 text-emerald-700";
+      if (themeColor === "sky") return "bg-sky-50 border-sky-200 text-sky-700";
+      return "bg-indigo-50 border-indigo-200 text-indigo-700";
+    }
+    return "bg-slate-50 border-slate-200 text-slate-500";
+  };
+
+  const activeDateCount = selectedDateStr ? (dateCounts[selectedDateStr] || 0) : 0;
+  const committedDateCount = dateValue ? (dateCounts[dateValue] || 0) : 0;
+  const activeHourKey = (selectedDateStr && hasTimeSelected)
+    ? `${selectedDateStr}|${String(parseInt(hour, 10) || 12).padStart(2, "0")}_${period}`
+    : null;
+  const activeHourCount = activeHourKey ? (hourCounts[activeHourKey] || 0) : 0;
+  const committedHourKey = (dateValue && timeValue)
+    ? (() => {
+        const p = parseTimeTo3Boxes(timeValue);
+        return p?.hour && p?.period
+          ? `${dateValue}|${String(parseInt(p.hour, 10) || 12).padStart(2, "0")}_${p.period}`
+          : null;
+      })()
+    : null;
+  const committedHourCount = committedHourKey ? (hourCounts[committedHourKey] || 0) : 0;
+
   return (
-    <div ref={containerRef} className="relative grid grid-cols-1 sm:grid-cols-2 gap-3 items-end w-full">
+    <div ref={containerRef} className="relative space-y-1.5 w-full">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end w-full">
       {/* DATE CONTROL CARD / FIELD */}
       <div className="space-y-1 relative">
         <label className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider block">
@@ -452,6 +547,7 @@ export const CustomDateTimePicker = ({
                 const isSelected = cell.dateStr === selectedDateStr;
                 const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
                 const isToday = cell.dateStr === todayStr;
+                const dayCount = cell.dateStr ? (dateCounts[cell.dateStr] || 0) : 0;
 
                 return (
                   <button
@@ -465,7 +561,8 @@ export const CustomDateTimePicker = ({
                         setShowDatePicker(false);
                       }
                     }}
-                    className={`h-7 w-7 mx-auto rounded-md flex items-center justify-center text-xs font-bold cursor-pointer transition-all ${
+                    title={dayCount > 0 ? `${dayCount} callback${dayCount === 1 ? "" : "s"} scheduled` : undefined}
+                    className={`relative h-7 w-7 mx-auto rounded-md flex items-center justify-center text-xs font-bold cursor-pointer transition-all ${
                       isSelected
                         ? `${primaryBgClass} text-white shadow-xs scale-105`
                         : isToday
@@ -474,10 +571,28 @@ export const CustomDateTimePicker = ({
                     }`}
                   >
                     {cell.day}
+                    {dayCount > 0 && (
+                      <span
+                        className={`absolute bottom-0.5 w-1 h-1 rounded-full ${
+                          isSelected ? "bg-white/90" : dayCount >= 16 ? "bg-rose-500" : "bg-indigo-500"
+                        }`}
+                      />
+                    )}
                   </button>
                 );
               })}
             </div>
+
+            {selectedDateStr && (
+              <div className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap ${getBadgeToneClass(activeDateCount)}`}>
+                <CalendarIcon size={12} className="shrink-0" />
+                <span>
+                  {activeDateCount === 0
+                    ? `No callbacks on ${formatShortDayLabel(selectedDateStr)}`
+                    : `${activeDateCount} callback${activeDateCount === 1 ? "" : "s"} on ${formatShortDayLabel(selectedDateStr)}`}
+                </span>
+              </div>
+            )}
 
             {/* Bottom Action Bar: Cancel / OK */}
             <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
@@ -701,6 +816,17 @@ export const CustomDateTimePicker = ({
               <div className="mt-2 text-center text-[11px] font-extrabold text-slate-600">
                 {formattedTimePreview}
               </div>
+
+              {hasTimeSelected && selectedDateStr && (
+                <div className={`mt-2 px-2 py-1 rounded-md border text-[10px] font-bold flex items-center justify-center gap-1 ${getBadgeToneClass(activeHourCount)}`}>
+                  <Clock size={11} className="shrink-0" />
+                  <span>
+                    {activeHourCount === 0
+                      ? `Slot free around ${String(parseInt(hour, 10) || 12).padStart(2, "0")}:00 ${period}`
+                      : `${activeHourCount} callback${activeHourCount === 1 ? "" : "s"} around ${String(parseInt(hour, 10) || 12).padStart(2, "0")}:00 ${period}`}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Bottom Action Bar: OK / Clear Time (Time Optional) */}
@@ -724,6 +850,17 @@ export const CustomDateTimePicker = ({
           document.body
         )}
       </div>
+      </div>
+
+      {dateValue && committedDateCount > 0 && (
+        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold ${getBadgeToneClass(committedDateCount)}`}>
+          <CalendarIcon size={12} className="shrink-0" />
+          <span>
+            {committedDateCount} callback{committedDateCount === 1 ? "" : "s"} on {formatShortDayLabel(dateValue)}
+            {committedHourCount > 0 && ` • ${committedHourCount} around ${String(parseInt(parseTimeTo3Boxes(timeValue)?.hour, 10) || 12).padStart(2, "0")}:00 ${parseTimeTo3Boxes(timeValue)?.period}`}
+          </span>
+        </div>
+      )}
     </div>
   );
 };
