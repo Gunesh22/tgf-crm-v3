@@ -10,7 +10,8 @@ import {
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import { CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, getCanonicalStatus, classifyCallStatus, parseTimestamp, getContactView, getLocalDateString } from "../utils";
 import { triggerRegistrationConfetti } from "../../../utils/confetti";
-import { resolveRegistrationAttribution } from "../../../utils/registrationEngine.js";
+import { resolveRegistrationAttribution, groupRegistrationsTogether, getRegistrationUniqueKey } from "../../../utils/registrationEngine.js";
+import { GroupMemberBadge, GroupViaLabel, getGroupRowClass } from "../../../components/ui/GroupMemberBadge.jsx";
 
 // ─── Status Color Token System (Restrained Semantic Palette) ─────────────────
 const STATUS_THEMES = {
@@ -166,14 +167,16 @@ function getAttenderAttempts(logs, attenderName, attenderId) {
     // Track processed event keys per lead document to prevent double-counting
     const seenEventKeys = new Set();
 
-    const addAttemptIfNew = (status, dateVal, remark, callType, source, calledFor, attId, attName, isHistory, index) => {
+    const addAttemptIfNew = (status, dateVal, remark, callType, source, calledFor, attId, attName, isHistory, index, groupMembers = null) => {
       const canonicalStatus = getCanonicalStatus(status || "Pending");
       const attemptDate = parseTimestamp(dateVal) || parseTimestamp(log.createdAt);
       if (!attemptDate) return;
 
       const eventKey = `${log.id}_${attemptDate.getTime()}_${canonicalStatus}`;
-      if (seenEventKeys.has(eventKey)) return;
-      seenEventKeys.add(eventKey);
+      const isNewPrimaryEvent = !seenEventKeys.has(eventKey);
+      if (isNewPrimaryEvent) {
+        seenEventKeys.add(eventKey);
+      }
 
       const att = createAttemptObj(
         canonicalStatus,
@@ -187,7 +190,29 @@ function getAttenderAttempts(logs, attenderName, attenderId) {
         isHistory,
         index
       );
-      if (att) list.push(att);
+      if (att) {
+        if (isNewPrimaryEvent) {
+          list.push(att);
+        }
+        if (canonicalStatus === "Reg.Done" && Array.isArray(groupMembers) && groupMembers.length > 0 && !att.isTeamAssist) {
+          groupMembers.forEach((gm, gmIdx) => {
+            const gmName = String(gm?.name || gm || "").trim();
+            if (!gmName) return;
+            const gmEventKey = `${eventKey}_gm_${gmIdx + 2}`;
+            if (seenEventKeys.has(gmEventKey)) return;
+            seenEventKeys.add(gmEventKey);
+            list.push({
+              ...att,
+              id: `${att.id}_gm_${gmIdx + 2}`,
+              memberId: gm?.memberId || `${log.id}_gm_${gmIdx + 2}`,
+              Name: gmName,
+              primaryContactName: contactName,
+              isGroupMember: true,
+              remark: `Group Registration (with ${contactName})`,
+            });
+          });
+        }
+      }
     };
 
     // Tier 1: Extract from matching attenderStates
@@ -212,7 +237,8 @@ function getAttenderAttempts(logs, attenderName, attenderId) {
               attId,
               h.attenderName || stateAttName,
               true,
-              index
+              index,
+              h.groupMembers
             );
           });
         }
@@ -252,7 +278,8 @@ function getAttenderAttempts(logs, attenderName, attenderId) {
             itemAttId || "legacy",
             itemAttName || "Legacy Attender",
             true,
-            index
+            index,
+            h.groupMembers
           );
         }
       });
@@ -630,7 +657,7 @@ export function MyPerformanceDashboard({
 
   // Filtered attempts by date range
   const filteredAttempts = useMemo(() => {
-    return filterAttemptsByDate(allAttempts, dateRange, customStart, customEnd);
+    return groupRegistrationsTogether(filterAttemptsByDate(allAttempts, dateRange, customStart, customEnd));
   }, [allAttempts, dateRange, customStart, customEnd]);
 
   // Filtered assigned lead documents by date range
@@ -882,6 +909,13 @@ export function MyPerformanceDashboard({
         return;
       }
 
+      // Group Registration extra member (counts as +1 registration without inflating call attempts):
+      if (att.isGroupMember) {
+        statusCounts["Reg.Done"] = (statusCounts["Reg.Done"] || 0) + 1;
+        uniqueRegKeys.add(getRegistrationUniqueKey(att));
+        return;
+      }
+
       statusCounts[s] = (statusCounts[s] || 0) + 1;
 
       const isUnconnected = classifyCallStatus(att.status || att.callStatus) === "NOT_CONNECTED";
@@ -909,7 +943,7 @@ export function MyPerformanceDashboard({
     });
 
     const totalLeads = filteredLogs.length;
-    const totalCalls = filteredAttempts.filter(a => !a.isSharedCredit).length;
+    const totalCalls = filteredAttempts.filter(a => !a.isSharedCredit && !a.isGroupMember).length;
     const registrations = uniqueRegKeys.size;
     const totalRegCount = statusCounts["Reg.Done"] || 0;
     const connectionRate = totalCalls > 0 ? Math.round((connected / totalCalls) * 100) : 0;
@@ -1992,17 +2026,25 @@ export function MyPerformanceDashboard({
                   const abhInfo = getAbhivyaktiInfo(att);
 
                   return (
-                    <tr key={`${att.id || 'att'}_${idx}`} className="hover:bg-slate-50/80 transition-colors">
+                    <tr
+                      key={`${att.id || 'att'}_${idx}`}
+                      className={`transition-colors ${getGroupRowClass(att.isGroupMember, "hover:bg-slate-50/80")}`}
+                    >
                       
                       {/* Contact Lead */}
                       <td className="py-3 px-4">
                         <div className="flex flex-col">
-                          <span className="font-bold text-slate-900">
-                            {att.Name || "Unknown Lead"}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-slate-900">
+                              {att.Name || "Unknown Lead"}
+                            </span>
+                            <GroupMemberBadge isGroupMember={att.isGroupMember} />
+                          </div>
                           {att.Phone && (
                             <div className="flex items-center gap-1 mt-0.5 text-[11px] text-slate-400 font-medium">
-                              <span>{att.Phone}</span>
+                              <span>
+                                {att.Phone} <GroupViaLabel isGroupMember={att.isGroupMember} primaryContactName={att.primaryContactName} />
+                              </span>
                               <button
                                 onClick={() => handleCopyPhone(att.Phone, att.id)}
                                 className="text-slate-300 hover:text-indigo-600 transition"

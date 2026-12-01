@@ -5,6 +5,8 @@ import * as XLSX from "xlsx";
 import { BarChart3, Download, Search, X, ChevronDown, Check, Eye } from "lucide-react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from "recharts";
 import { COLORS, cleanExportRow, CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, parseTimestamp, getCanonicalStatus, getCanonicalStage, renderVal, isStageNurtureInterested, isStageRegisteredWon, getLocalDateStr, getCanonicalRegistrations, getCanonicalRegisteredPeople, getCanonicalStage6People, getContactPhone, formatDateTimeNoSeconds, getContactLeadOrigin, getContactSource, sanitizeSource } from "../utils.jsx";
+import { groupRegistrationsTogether, getRegistrationUniqueKey } from "../../../utils/registrationEngine.js";
+import { GroupMemberBadge, GroupViaLabel, getGroupRowClass } from "../../../components/ui/GroupMemberBadge.jsx";
 import { isKhojiAffirmative, isKhojiNegative, resolveLeadOriginOptions, resolveCurrentSourceOptions } from "../../attender/utils.js";
 import { fetchAPI } from "../../../lib/db.js";
 import { useAuth } from "../../../context/AuthContext";
@@ -781,12 +783,12 @@ export default function DashboardTab({
       return false;
     });
 
-    // Also inject canonical registrations owned by this attender that might have been converted by another team member
+    // Also inject canonical registrations owned by this attender that might have been converted by another team member (or group members)
     programRegistrationsList.forEach(reg => {
       if (isMatch(reg.leadOwnerName, reg.leadOwnerId) || isMatch(reg.attenderName, reg.attenderId)) {
         const regLeadId = reg.contactId || reg.phone || reg.name;
         const cf = (reg.calledFor || reg.programName || "").toLowerCase().trim();
-        const exists = leads.some(l => {
+        const exists = !reg.isGroupMember && leads.some(l => {
           const lLeadId = l.contactId || l.Phone || l.Name;
           const lCf = (l.calledFor || l.programName || "").toLowerCase().trim();
           return lLeadId === regLeadId && lCf === cf;
@@ -797,6 +799,8 @@ export default function DashboardTab({
             contactId: reg.contactId,
             Name: reg.contactName || reg.name,
             Phone: reg.contactPhone || reg.phone,
+            isGroupMember: Boolean(reg.isGroupMember),
+            primaryContactName: reg.primaryContactName || "",
             status: "Reg.Done",
             calledFor: reg.calledFor,
             programName: reg.programName,
@@ -816,18 +820,17 @@ export default function DashboardTab({
     const seenRegs = new Set();
     const deduplicatedLeads = leads.filter(l => {
       if (getCanonicalStatus(l.status) === "Reg.Done") {
-        const leadId = l.contactId || l.Phone || l.Name;
-        const cf = (l.calledFor || l.programName || "").toLowerCase().trim();
-        const regKey = `${leadId}_${cf}`;
+        const regKey = getRegistrationUniqueKey(l);
         if (seenRegs.has(regKey)) return false;
         seenRegs.add(regKey);
       }
       return true;
     });
 
-    if (!attenderModalSearch.trim()) return deduplicatedLeads;
+    const orderedLeads = groupRegistrationsTogether(deduplicatedLeads);
+    if (!attenderModalSearch.trim()) return orderedLeads;
     const q = attenderModalSearch.toLowerCase();
-    return deduplicatedLeads.filter(l =>
+    return orderedLeads.filter(l =>
       (l.Name || "").toLowerCase().includes(q) ||
       (l.Phone || "").toLowerCase().includes(q) ||
       (l.status || "").toLowerCase().includes(q) ||
@@ -1887,11 +1890,18 @@ export default function DashboardTab({
                 const isInc = rawType === "incoming" || rawType === "in" || rawType.includes("incoming") || rawType.includes("inbound");
 
                 return (
-                  <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                  <tr key={idx} className={`transition-colors ${getGroupRowClass(c.isGroupMember)}`}>
                     {/* Name & Contact */}
                     <td className="px-3.5 py-2.5">
-                      <div className="font-semibold text-slate-900">{cName}</div>
-                      {cPhone && cPhone !== "—" && <div className="text-indigo-600 font-mono text-[11px]">{cPhone}</div>}
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-slate-900">{cName}</span>
+                        <GroupMemberBadge isGroupMember={c.isGroupMember} />
+                      </div>
+                      {cPhone && cPhone !== "—" && (
+                        <div className="text-indigo-600 font-mono text-[11px]">
+                          {cPhone} <GroupViaLabel isGroupMember={c.isGroupMember} primaryContactName={c.primaryContactName} />
+                        </div>
+                      )}
                       {cCity && cCity !== "—" && <div className="text-[10px] text-slate-400">{cCity}</div>}
                     </td>
                     {/* Attender */}
@@ -2121,13 +2131,19 @@ export default function DashboardTab({
                         const remarkVal = renderVal(log.remark, "—");
 
                         return (
-                          <tr key={log.id + "_" + i} className="hover:bg-indigo-50/30 transition-colors">
+                          <tr
+                            key={log.id + "_" + i}
+                            className={`transition-colors ${getGroupRowClass(log.isGroupMember, "hover:bg-indigo-50/30")}`}
+                          >
                             <td className="px-3.5 py-2.5 text-slate-400 font-mono text-center">{i + 1}</td>
                             <td className="px-3.5 py-2.5 font-semibold text-slate-900" title={nameVal}>
-                              <div className="truncate max-w-[200px]">{nameVal}</div>
+                              <div className="flex items-center gap-1.5 truncate max-w-[220px]">
+                                <span className="truncate">{nameVal}</span>
+                                <GroupMemberBadge isGroupMember={log.isGroupMember} />
+                              </div>
                             </td>
                             <td className="px-3.5 py-2.5 font-mono text-slate-600 whitespace-nowrap" title={phoneVal}>
-                              {phoneVal}
+                              {phoneVal} <GroupViaLabel isGroupMember={log.isGroupMember} primaryContactName={log.primaryContactName} className="text-[10px]" />
                             </td>
                             <td className="px-3.5 py-2.5 text-center font-semibold">
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px] font-bold border border-slate-200/70">

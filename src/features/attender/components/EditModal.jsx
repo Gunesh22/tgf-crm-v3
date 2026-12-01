@@ -173,6 +173,14 @@ export const EditModal = ({
     const cleanAttStatus = String(rawAttStatus).toLowerCase() === "pending" ? "" : rawAttStatus;
 
     const rawRootProg = baseLead?.["Called For"] || baseLead?.calledFor || baseLead?.called_for || "";
+    const latestGroupRegHist = [...combinedHistory]
+      .reverse()
+      .find(h => h && h.status === "Reg.Done" && Array.isArray(h.groupMembers) && h.groupMembers.length > 0);
+    if (latestGroupRegHist && (!Array.isArray(normalized.groupMembers) || normalized.groupMembers.length === 0)) {
+      normalized.groupMembers = latestGroupRegHist.groupMembers
+        .map((gm, idx) => ({ id: `${idx}_${gm?.name || gm}`, name: String(gm?.name || gm || "").trim() }))
+        .filter(gm => gm.name);
+    }
     const validRootProg = !isNonProgStr(rawRootProg) ? rawRootProg : "";
     const fallbackProgram = validRootProg || (extractProgramsList(baseLead || {})[0]) || "";
     const rawAttProg = attState?.calledFor || attState?.["Called For"] || "";
@@ -1775,6 +1783,9 @@ export const EditModal = ({
             source: resolvedCurrentSource,
             callType: resolvedCallType,
             callDirection: resolvedCallType,
+            ...(histStatus === "Reg.Done" && Array.isArray(targetEdited.groupMembers) && targetEdited.groupMembers.length > 0 ? {
+              groupMembers: targetEdited.groupMembers.map(m => ({ name: String(m?.name || "").trim() })).filter(m => m.name),
+            } : {}),
             ...(isDataEntry ? {
               dataEntryOperatorId: operatorId || null,
               dataEntryOperatorName: operatorName || null,
@@ -1837,6 +1848,19 @@ export const EditModal = ({
           delete updates[key];
         }
       });
+
+      // Normalize Group Registration members: send cleaned array (including [] if members were removed) when status === "Reg.Done"
+      if ((updates.status === "Reg.Done" || targetEdited.status === "Reg.Done") && Array.isArray(targetEdited.groupMembers)) {
+        const cleanMembers = targetEdited.groupMembers
+          .map(m => ({ name: String(m?.name || "").trim() }))
+          .filter(m => m.name.length > 0);
+        if (cleanMembers.length > 0) {
+          updates.status = "Reg.Done";
+        }
+        updates.groupMembers = cleanMembers;
+      } else {
+        delete updates.groupMembers;
+      }
 
       // Ensure any newly added fields are marked as mapped so they show up in the table/attender view
       if (addedFields.length > 0) {

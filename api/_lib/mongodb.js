@@ -93,7 +93,8 @@ export const ensureIndexes = (db) => {
           contacts.createIndex({ 'history.callId': 1 }),
 
           // ── Registrations indexes ─────────────────────────────────────────
-          registrations.createIndex({ contactId: 1, calledForKey: 1 }, { unique: true, sparse: true }),
+          registrations.createIndex({ registrationId: 1 }, { unique: true }),
+          registrations.createIndex({ contactId: 1, calledForKey: 1 }),
           registrations.createIndex({ contactId: 1, programId: 1 }),
           registrations.createIndex({ calledForKey: 1 }),
           registrations.createIndex({ status: 1 }),

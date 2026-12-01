@@ -616,6 +616,66 @@ export function resolveRegistrationAttribution(reg = {}, contact = null, calledF
  * Single Source of Truth for Program Registrations.
  * Identity: (contactId + calledForKey).
  */
+export function normalizeCompactProgramKey(val = '') {
+  return String(val || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+export function getRegistrationUniqueKey(item = {}) {
+  const leadId = String(item.contactId || item.id || item.Phone || item.Name || '').trim();
+  const prog = normalizeCompactProgramKey(item.calledForKey || item.calledFor || item.programName || item.programId || '');
+  const gmSuffix = item.isGroupMember && (item.registrationId || item.id || item.name || item.Name)
+    ? `_gm_${String(item.registrationId || item.id || item.name || item.Name).trim().toLowerCase()}`
+    : '';
+  return `${leadId}_${prog}${gmSuffix}`;
+}
+
+export function groupRegistrationsTogether(items = []) {
+  if (!Array.isArray(items) || items.length <= 1) return items;
+  const primaries = [];
+  const groupsByKey = new Map();
+
+  const getGroupKey = (item) => {
+    const cid = String(item.contactId || item.id || '').trim();
+    const prog = String(item.calledForKey || item.calledFor || item.programName || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+    return `${cid}__${prog}`;
+  };
+
+  for (const item of items) {
+    if (!item) continue;
+    if (item.isGroupMember) {
+      const k = getGroupKey(item);
+      if (!groupsByKey.has(k)) groupsByKey.set(k, []);
+      groupsByKey.get(k).push(item);
+    } else {
+      primaries.push(item);
+    }
+  }
+
+  for (const arr of groupsByKey.values()) {
+    arr.sort((a, b) => (a.groupMemberIndex || 999) - (b.groupMemberIndex || 999));
+  }
+
+  const ordered = [];
+  const consumedKeys = new Set();
+  for (const p of primaries) {
+    ordered.push(p);
+    const k = getGroupKey(p);
+    const children = groupsByKey.get(k);
+    if (children && children.length > 0 && !consumedKeys.has(k)) {
+      consumedKeys.add(k);
+      ordered.push(...children);
+    }
+  }
+
+  for (const [k, children] of groupsByKey.entries()) {
+    if (!consumedKeys.has(k)) {
+      ordered.push(...children);
+    }
+  }
+
+  return ordered;
+}
+
 export function getCanonicalRegistrations(registrations = [], contacts = [], filters = {}) {
   const {
     startDate,
@@ -716,6 +776,7 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
   };
 
   const seenRegKeys = new Set();
+  const seenGroupMemberNames = new Set();
   const result = [];
 
   // 1. Process explicit registrations collection records first
@@ -730,7 +791,10 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
     const calledForKey = String(rawProg).trim().toLowerCase().replace(/[\s_-]+/g, '');
     if (!contactId || !calledForKey) return;
 
-    const regKey = `${contactId}_${calledForKey}`;
+    const groupSuffix = reg.isGroupMember && (reg.registrationId || reg.name)
+      ? `_gm_${String(reg.registrationId || reg.name).trim().toLowerCase()}`
+      : '';
+    const regKey = `${contactId}_${calledForKey}${groupSuffix}`;
     if (seenRegKeys.has(regKey)) return;
 
     const regDate = reg.registeredAt || reg.evidence?.timestamp || reg.timestamp || reg.createdAt || reg.date;
@@ -767,13 +831,24 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
     const resolvedCity = getContactCity(contact) || getContactCity(reg) || renderVal(reg.city || reg.City, '—');
     const resolvedKhoji = renderVal(reg.khoji || reg.Khoji || contact?.Khoji || contact?.khoji, '—');
 
+    const resolvedMemberName = reg.isGroupMember && reg.name
+      ? String(reg.name).trim()
+      : getContactName(contact, reg);
+
     seenRegKeys.add(regKey);
+    if (reg.isGroupMember && resolvedMemberName) {
+      seenGroupMemberNames.add(`${contactId}_${calledForKey}_${resolvedMemberName.toLowerCase()}`);
+    }
     result.push({
       id: reg.id || reg._id || regKey,
       contactId,
       calledForKey,
-      contactName: getContactName(contact, reg),
-      name: getContactName(contact, reg),
+      contactName: resolvedMemberName,
+      name: resolvedMemberName,
+      isGroupMember: Boolean(reg.isGroupMember),
+      primaryContactName: reg.primaryContactName || '',
+      groupPrimaryRegId: reg.groupPrimaryRegId || '',
+      groupMemberIndex: reg.groupMemberIndex || null,
       contactPhone: getContactPhone(contact, reg) || '—',
       phone: getContactPhone(contact, reg) || '—',
       contactCity: resolvedCity,
@@ -964,9 +1039,88 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
         tags: c.tags || []
       });
     });
+
+    // Also synthesize any groupMembers recorded in contact.history not already in registrations collection
+    if (Array.isArray(c.history)) {
+      c.history.forEach(h => {
+        if (!h || !isStatusRegDone(h.status) || !Array.isArray(h.groupMembers) || h.groupMembers.length === 0) return;
+        const hProg = String(h.calledFor || h.called_for || h['Called For'] || h.program || c.calledFor || c['Called For'] || '').trim();
+        if (!hProg || isRawIdString(hProg)) return;
+        const calledForKey = hProg.toLowerCase().replace(/[\s_-]+/g, '');
+        const regDate = h.timestamp || h.createdAt || h.date || c.updatedAt || c.createdAt;
+        if (!inDateRange(regDate)) return;
+
+        const attribution = resolveRegistrationAttribution(null, c, calledForKey);
+        const attId = c.attenderId || c.createdBy || '';
+        const attName = renderVal(c.attenderName || c.assignedTo, 'Unassigned');
+        if (!matchesAttenderFilter(attId, attName, c.assignedTo, attribution)) return;
+        if (!matchesProgramFilter(c.programId, hProg, calledForKey)) return;
+        const resolvedSource = getContactSource(c, hProg) || getContactSource(c, calledForKey) || '—';
+        const resolvedLeadOrigin = getContactLeadOrigin(c, hProg) || getContactLeadOrigin(c, calledForKey) || '—';
+        if (!matchesSourceFilter(resolvedSource)) return;
+        if (!matchesLeadOriginFilter(resolvedLeadOrigin)) return;
+        if (!matchesCalledForFilter(hProg)) return;
+
+        const primaryName = getContactName(c);
+        const resolvedCity = getContactCity(c) || '—';
+        const resolvedKhoji = renderVal(c.Khoji || c.khoji, '—');
+        const resolvedCallType = determineCallType(c);
+
+        h.groupMembers.forEach((gm, gmIdx) => {
+          const gmName = String(gm?.name || gm || '').trim();
+          if (!gmName) return;
+          const gmDedupeKey = `${contactId}_${calledForKey}_${gmName.toLowerCase()}`;
+          if (seenGroupMemberNames.has(gmDedupeKey)) return;
+          seenGroupMemberNames.add(gmDedupeKey);
+
+          result.push({
+            id: `${contactId}_${calledForKey}_gm_${gmIdx + 2}`,
+            contactId,
+            calledForKey,
+            contactName: gmName,
+            name: gmName,
+            isGroupMember: true,
+            primaryContactName: primaryName,
+            groupMemberIndex: gmIdx + 2,
+            contactPhone: getContactPhone(c) || '—',
+            phone: getContactPhone(c) || '—',
+            contactCity: resolvedCity,
+            city: resolvedCity,
+            khoji: resolvedKhoji,
+            calledFor: hProg,
+            programName: hProg,
+            attenderName: attribution.leadOwnerName,
+            attender: attribution.leadOwnerName,
+            attenderId: attribution.leadOwnerId || attId,
+            leadOwner: attribution.leadOwnerName,
+            leadOwnerName: attribution.leadOwnerName,
+            leadOwnerId: attribution.leadOwnerId,
+            convertedBy: attribution.converterName,
+            converterName: attribution.converterName,
+            converterId: attribution.converterId,
+            convertingAttenderName: attribution.converterName,
+            convertingAttenderId: attribution.converterId,
+            isSharedConversion: attribution.isSharedConversion,
+            source: resolvedSource,
+            leadOrigin: resolvedLeadOrigin,
+            status: 'Reg.Done',
+            stage: '6. Registered / Won',
+            callType: resolvedCallType,
+            type: resolvedCallType,
+            registeredAt: regDate,
+            timestamp: regDate,
+            createdAt: regDate,
+            lastCalledAt: regDate,
+            feedback: '—',
+            remark: `Group Registration (with ${primaryName})`,
+            tags: c.tags || []
+          });
+        });
+      });
+    }
   });
 
-  return result;
+  return groupRegistrationsTogether(result);
 }
 
 export function getCanonicalRegisteredPeople(registrations = [], contacts = [], filters = {}) {

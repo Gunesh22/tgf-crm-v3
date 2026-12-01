@@ -13,6 +13,7 @@ import { CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, parseTimestamp, getCanonica
 import { isKhojiAffirmative, isKhojiNegative, resolveLeadOriginOptions, resolveCurrentSourceOptions } from "../../attender/utils.js";
 import { getAllPresets } from "../../../utils/presetEngine.js";
 import { determineCallType } from "../../../utils/registrationEngine.js";
+import { GroupMemberBadge, GroupViaLabel, getGroupRowClass } from "../../../components/ui/GroupMemberBadge.jsx";
 import { EditModal } from "../../attender/components/EditModal";
 import { PresetBarWidget } from "./PresetBarWidget.jsx";
 import { PresetSummaryCards } from "./PresetSummaryCards.jsx";
@@ -2011,6 +2012,8 @@ export default function MonthlyReportTab({
       return {
         contactName: r.name || r.contactName || "Unnamed",
         contactPhone: r.phone || r.contactPhone || "—",
+        isGroupMember: Boolean(r.isGroupMember),
+        primaryContactName: r.primaryContactName || "",
         attenderName: r.leadOwnerName || r.attenderName || r.attender || r.assignedTo || "Unassigned",
         leadOwnerName: r.leadOwnerName,
         convertedBy: r.convertedBy || r.convertingAttenderName,
@@ -3625,16 +3628,21 @@ export default function MonthlyReportTab({
                         <tr 
                           key={idx} 
                           onClick={() => handleOpenLeadEdit(c)}
-                          className="hover:bg-indigo-50/60 transition-colors cursor-pointer group"
+                          className={`transition-colors cursor-pointer group ${getGroupRowClass(c.isGroupMember, "hover:bg-indigo-50/60")}`}
                           title="Click to view & edit lead details"
                         >
                           {/* Name & Contact */}
                           <td className="px-6 py-4">
-                            <div className="font-bold text-gray-800 group-hover:text-indigo-600 transition-colors flex items-center justify-between">
-                              <span>{c.contactName || "Unnamed"}</span>
+                            <div className="font-bold text-gray-800 group-hover:text-indigo-600 transition-colors flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                <span>{c.contactName || "Unnamed"}</span>
+                                <GroupMemberBadge isGroupMember={c.isGroupMember} />
+                              </div>
                               <span className="text-[10px] text-indigo-500 opacity-0 group-hover:opacity-100 font-normal transition-opacity">Edit →</span>
                             </div>
-                            <div className="text-xs text-gray-400 font-medium">{c.contactPhone || "No Phone"}</div>
+                            <div className="text-xs text-gray-400 font-medium">
+                              {c.contactPhone || "No Phone"} <GroupViaLabel isGroupMember={c.isGroupMember} primaryContactName={c.primaryContactName} />
+                            </div>
                           </td>
                           {/* Attender */}
                           <td className="px-6 py-4">

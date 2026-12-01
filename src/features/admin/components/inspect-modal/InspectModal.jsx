@@ -2,10 +2,8 @@ import React, { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast";
 import * as XLSX from "xlsx";
-import { 
-  Download, Search, X, Eye, Calendar, Clock, AlertTriangle, 
-  CheckCircle2, ChevronRight, Phone, User, Tag 
-} from "lucide-react";
+import { Download, Search, X, Eye, Calendar, Clock, AlertTriangle, CheckCircle2, ChevronRight, Phone, User, Tag } from "lucide-react";
+import { GroupMemberBadge, GroupViaLabel, getGroupRowClass } from "../../../../components/ui/GroupMemberBadge.jsx";
 import { 
   getContactName, 
   getContactPhone, 
@@ -115,7 +113,9 @@ function InspectModalDialog({ modal, onClose, onSelectLead }) {
         }
       }
 
-      const name = getContactName(item, rawItem) || item.name || (getContactPhone(item, rawItem) ? `Contact (${getContactPhone(item, rawItem)})` : `Lead #${(item.id || item._id || "").slice(-6) || idx + 1}`);
+      const name = (item.isGroupMember && item.name)
+        ? String(item.name).trim()
+        : (getContactName(item, rawItem) || item.name || (getContactPhone(item, rawItem) ? `Contact (${getContactPhone(item, rawItem)})` : `Lead #${(item.id || item._id || "").slice(-6) || idx + 1}`));
       const phone = getContactPhone(item, rawItem) || item.phone || "";
       const city = getContactCity(item) || item.city || "—";
       const khoji = item.khoji || item.isKhoji || "—";
@@ -645,18 +645,22 @@ function InspectModalDialog({ modal, onClose, onSelectLead }) {
                   }
 
                   // DASHBOARD ROW
+                  const isGroupRow = Boolean(rec.item?.isGroupMember);
                   return (
                     <tr 
                       key={idx} 
                       onClick={() => onSelectLead?.(rec.item)}
-                      className={`transition-colors ${
-                        isClickable ? "hover:bg-slate-50 cursor-pointer" : "hover:bg-slate-50"
-                      }`}
+                      className={`transition-colors ${getGroupRowClass(isGroupRow)} ${isClickable ? "cursor-pointer" : ""}`}
                     >
                       <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px]">{idx + 1}</td>
                       <td className="py-2.5 px-3 font-bold text-slate-900 truncate" title={`${rec.name} (${rec.phone})`}>
-                        <div className="truncate">{rec.name}</div>
-                        <div className="text-[11px] font-normal text-slate-500 font-mono truncate">{rec.phone}</div>
+                        <div className="flex items-center gap-1.5 truncate">
+                          <span className="truncate">{rec.name}</span>
+                          <GroupMemberBadge isGroupMember={isGroupRow} />
+                        </div>
+                        <div className="text-[11px] font-normal text-slate-500 font-mono truncate">
+                          {rec.phone} <GroupViaLabel isGroupMember={isGroupRow} primaryContactName={rec.item?.primaryContactName} />
+                        </div>
                       </td>
                       {(isInterestedModal || isCallbackModal) && (
                         <td className="py-2.5 px-3 text-slate-600 font-mono text-[11px] whitespace-nowrap">

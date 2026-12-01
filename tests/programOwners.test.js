@@ -145,4 +145,51 @@ assert.equal(canonicalUnmigrated[0].leadOwnerId, 'manisha_id');
 assert.equal(canonicalUnmigrated[0].isSharedConversion, false);
 console.log('✓ 5. Stale global leadOwner overridden by per-program history (0 false assists).');
 
-console.log('=== ALL PER-PROGRAM OWNERSHIP TESTS PASSED (5/5) ===');
+// 6. Group Registration: 1 primary + 2 group members on same contactId & calledForKey -> all 3 counted
+const groupRegs = [
+  {
+    registrationId: 'reg_c4_shsh',
+    contactId: 'c4',
+    name: 'Ramesh Patil',
+    calledFor: 'SHSH',
+    calledForKey: 'shsh',
+    attenderId: 'manisha_id',
+    attenderName: 'Manisha',
+    leadOwner: 'manisha_id',
+    leadOwnerName: 'Manisha',
+    isGroupMember: false,
+    createdAt: '2026-12-01T10:00:00.000Z',
+  },
+  {
+    registrationId: 'reg_c4_shsh_gm_sunita-patil_2',
+    contactId: 'c4',
+    name: 'Sunita Patil',
+    calledFor: 'SHSH',
+    calledForKey: 'shsh',
+    attenderId: 'manisha_id',
+    attenderName: 'Manisha',
+    leadOwner: 'manisha_id',
+    leadOwnerName: 'Manisha',
+    isGroupMember: true,
+    createdAt: '2026-12-01T10:00:00.000Z',
+  },
+  {
+    registrationId: 'reg_c4_shsh_gm_aarav-patil_3',
+    contactId: 'c4',
+    name: 'Aarav Patil',
+    calledFor: 'SHSH',
+    calledForKey: 'shsh',
+    attenderId: 'manisha_id',
+    attenderName: 'Manisha',
+    leadOwner: 'manisha_id',
+    leadOwnerName: 'Manisha',
+    isGroupMember: true,
+    createdAt: '2026-12-01T10:00:00.000Z',
+  },
+];
+const groupContact = { _id: 'c4', Name: 'Ramesh Patil', Phone: '9800000000' };
+const canonicalGroup = getCanonicalRegistrations(groupRegs, [groupContact], {});
+assert.equal(canonicalGroup.length, 3);
+console.log('✓ 6. Group Registration counts all 3 members (1 primary + 2 group members).');
+
+console.log('=== ALL PER-PROGRAM OWNERSHIP TESTS PASSED (6/6) ===');

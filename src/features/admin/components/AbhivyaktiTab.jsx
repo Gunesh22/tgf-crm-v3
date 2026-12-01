@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { CONNECTED_STATUSES, getContactKhoji, renderVal, getContactLeadOrigin, getContactSource, getCanonicalRegistrations, sanitizeSource } from "../utils.jsx";
 import { getProgramOwnerFromContact, isUseProgramOwnersEnabled } from "../../../utils/registrationEngine.js";
+import { GroupMemberBadge, GroupViaLabel, getGroupRowClass } from "../../../components/ui/GroupMemberBadge.jsx";
 
 function ReportSection({ title, subtitle, badge, action, children, defaultOpen = true }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -1638,10 +1639,16 @@ export default function AbhivyaktiTab({
                       const callTypeVal = r.callType || "N/A";
 
                       return (
-                        <tr key={i} className="hover:bg-slate-50/80 transition-colors duration-150">
+                        <tr key={i} className={`transition-colors duration-150 ${getGroupRowClass(r.isGroupMember, "hover:bg-slate-50/80")}`}>
                           {/* Sticky Name Column */}
-                          <td className="px-4 py-2.5 font-semibold text-slate-900 sticky left-0 z-10 bg-white border-r border-slate-200">
-                            {nameVal}
+                          <td className={`px-4 py-2.5 font-semibold text-slate-900 sticky left-0 z-10 border-r border-slate-200 ${r.isGroupMember ? "bg-teal-50/60" : "bg-white"}`}>
+                            <div className="flex items-center gap-1.5">
+                              <span>{nameVal}</span>
+                              <GroupMemberBadge isGroupMember={r.isGroupMember} />
+                            </div>
+                            {r.isGroupMember && r.primaryContactName && (
+                              <div className="text-[10px] font-normal text-slate-400">via {r.primaryContactName}</div>
+                            )}
                           </td>
                           <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600">{phoneVal}</td>
                           <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600">{mobileVal}</td>
@@ -1773,11 +1780,18 @@ export default function AbhivyaktiTab({
                         const dateStr = dVal ? dVal.toLocaleDateString("en-IN") : "—";
 
                         return (
-                          <tr key={r.id ? `${r.id}_${i}` : i} className="hover:bg-slate-50/80 transition-colors">
+                          <tr key={r.id ? `${r.id}_${i}` : i} className={`transition-colors ${getGroupRowClass(r.isGroupMember, "hover:bg-slate-50/80")}`}>
                             <td className="px-3.5 py-2.5 text-slate-400 font-mono text-[11px]">{i + 1}</td>
-                            <td className="px-3.5 py-2.5 font-semibold text-slate-900">{nameVal}</td>
+                            <td className="px-3.5 py-2.5 font-semibold text-slate-900">
+                              <div className="flex items-center gap-1.5">
+                                <span>{nameVal}</span>
+                                <GroupMemberBadge isGroupMember={r.isGroupMember} />
+                              </div>
+                            </td>
                             <td className="px-3.5 py-2.5 font-mono text-[11px] text-slate-600">
-                              <div>{phoneVal}</div>
+                              <div>
+                                {phoneVal} <GroupViaLabel isGroupMember={r.isGroupMember} primaryContactName={r.primaryContactName} />
+                              </div>
                               {mobileVal && mobileVal !== phoneVal && (
                                 <div className="text-slate-400 text-[10px]">{mobileVal}</div>
                               )}

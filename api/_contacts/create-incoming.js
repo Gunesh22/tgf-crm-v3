@@ -4,7 +4,7 @@
 import clientPromise from '../_lib/mongodb.js';
 import { buildPhoneDuplicateFilter } from '../_lib/phoneNormalizer.js';
 import { normalizeCalledForKey } from '../_lib/calledForNormalizer.js';
-import { isQualifyingProgramForOwnership } from '../_lib/programOwners.js';
+import { isQualifyingProgramForOwnership, upsertRegistrationsForCall } from '../_lib/programOwners.js';
 import { executeLogCall, evaluateStageServer } from './log-call.js';
 import { requireAuth, sanitizeString, isSameAttender, verifyAttenderAccess } from '../_lib/auth.js';
 
@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   if (!session) return;
 
   try {
-    const { attenderId, attenderName, programId, programName, ...updates } = req.body || {};
+    const { attenderId, attenderName, programId, programName, groupMembers, ...updates } = req.body || {};
 
     const client = await clientPromise;
     const db     = client.db('tgf_crm');
@@ -132,6 +132,9 @@ export default async function handler(req, res) {
       calledFor:         targetCalledForVal,
       leadOrigin:        leadOriginVal,
       source:            currentSourceVal,
+      ...(updates.status === 'Reg.Done' && Array.isArray(groupMembers) && groupMembers.length > 0 ? {
+        groupMembers: groupMembers.map(m => ({ name: String(m?.name || m || '').trim() })).filter(m => m.name),
+      } : {}),
       timestamp:         nowIso,
       ...(session.role === 'data_entry' ? {
         dataEntryOperatorId: session.id,
@@ -235,6 +238,7 @@ export default async function handler(req, res) {
             callbackDate: updates.callbackDate || null,
             callbackTime: updates.callbackTime || null,
             callPurpose: updates.callPurpose || (updates.status === 'Query' ? 'QUERY' : 'SALES'),
+            groupMembers,
             ...updates
           });
 
@@ -250,6 +254,34 @@ export default async function handler(req, res) {
       }
     }
 
+    let registrationWarning = null;
+    if (updates.status === 'Reg.Done' && targetCalledForVal) {
+      const cleanRegCalledFor = targetCalledForVal.includes(',')
+        ? targetCalledForVal.split(',')[0].trim()
+        : targetCalledForVal;
+      const regCalledForKey = normalizeCalledForKey(cleanRegCalledFor);
+      try {
+        await upsertRegistrationsForCall(db, {
+          contactStrId: insertedIdStr,
+          primaryName: nameVal || '',
+          phone: phoneVal || mobileVal || '',
+          cleanRegCalledFor,
+          regCalledForKey,
+          cleanAttenderId,
+          cleanAttenderName: cleanAttenderName || '',
+          regLeadOwnerId: cleanAttenderId,
+          regLeadOwnerName: cleanAttenderName || '',
+          originalSource: leadOriginVal,
+          currentCallSource: currentSourceVal,
+          nowIso,
+          groupMembers,
+        });
+      } catch (regErr) {
+        registrationWarning = regErr.message || 'Registration upsert failed';
+        console.warn('[CREATE-INCOMING] Registration upsert failed:', registrationWarning);
+      }
+    }
+
     const createdDoc = await db.collection('contacts').findOne({ _id: insertResult.insertedId });
     const formattedCreatedDoc = createdDoc
       ? { ...createdDoc, id: createdDoc._id.toString(), _id: createdDoc._id.toString() }
@@ -260,6 +292,7 @@ export default async function handler(req, res) {
       contactId: insertedIdStr,
       id: insertedIdStr,
       isMerged: false,
+      ...(registrationWarning ? { registrationWarning } : {}),
       updatedContact: formattedCreatedDoc
     });
 

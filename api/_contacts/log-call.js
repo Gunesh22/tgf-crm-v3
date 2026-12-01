@@ -4,7 +4,7 @@
 import clientPromise from '../_lib/mongodb.js';
 import { ObjectId } from 'mongodb';
 import { normalizeCalledForKey } from '../_lib/calledForNormalizer.js';
-import { isUseProgramOwnersEnabled, resolveProgramOwnerForCall } from '../_lib/programOwners.js';
+import { isUseProgramOwnersEnabled, resolveProgramOwnerForCall, upsertRegistrationsForCall } from '../_lib/programOwners.js';
 import { requireAuth, sanitizeString, verifyAttenderAccess } from '../_lib/auth.js';
 import {
   UNCONNECTED_CALL_STATUSES,
@@ -26,7 +26,7 @@ export async function executeLogCall(db, payload) {
     contactId, attenderId, attenderName,
     status, remark, callbackDate, callbackTime,
     calledFor, callPurpose, callStatus, queryStatus,
-    queryDetails, previousProgram,
+    queryDetails, previousProgram, groupMembers,
     ...rootUpdates
   } = payload;
 
@@ -219,6 +219,9 @@ export async function executeLogCall(db, payload) {
     source:       currentCallSource,
     leadOrigin:   originalSource,
     previousProgram: resolvedPreviousProgram,
+    ...(status === 'Reg.Done' && Array.isArray(groupMembers) && groupMembers.length > 0 ? {
+      groupMembers: groupMembers.map(m => ({ name: String(m?.name || m || '').trim() })).filter(m => m.name),
+    } : {}),
     timestamp: nowIso,
     ...(payload.dataEntryOperatorId || payload.dataEntryOperatorName ? {
       dataEntryOperatorId: payload.dataEntryOperatorId || null,
@@ -239,6 +242,7 @@ export async function executeLogCall(db, payload) {
   delete rootUpdates.leadOwner;          // ownership never changes via log-call
   delete rootUpdates.leadOwnerName;
   delete rootUpdates.ownerHistory;
+  delete rootUpdates.groupMembers;
 
   const ownerCalledFor = existingContact.attenderStates?.[existingContact.leadOwner]?.calledFor ||
                          existingContact['Called For'] || existingContact.calledFor || '';
@@ -476,6 +480,7 @@ export async function executeLogCall(db, payload) {
   }
 
   // ── Registrations collection ───────────────────────────────────────────
+  let registrationWarning = null;
   if (status === "Reg.Done") {
     const cleanRegCalledFor = targetCalledFor.includes(",")
       ? targetCalledFor.split(",")[0].trim()
@@ -496,34 +501,21 @@ export async function executeLogCall(db, payload) {
     const regLeadOwnerId   = regOwnerInfo.ownerId   || currentLeadOwner     || cleanAttenderId;
     const regLeadOwnerName = regOwnerInfo.ownerName || currentLeadOwnerName || cleanAttenderName || '';
     try {
-      await db.collection('registrations').updateOne(
-        { registrationId: regId },
-        {
-          $set: {
-            registrationId: regId,
-            contactId:   contactStrId,
-            calledForKey: regCalledForKey,
-            calledFor:   cleanRegCalledFor,
-            name:        existingContact.Name || existingContact.name || rootUpdates.Name || '',
-            phone:       existingContact.Phone || existingContact.phone || rootUpdates.Phone || '',
-            attenderId:  cleanAttenderId,
-            attenderName: cleanAttenderName || '',
-            leadOwner:   regLeadOwnerId,
-            leadOwnerName: regLeadOwnerName,
-            original_source: originalSource,
-            source:      currentCallSource,
-            conversionSource: currentCallSource,
-            updatedAt:   nowIso,
-          },
-          $setOnInsert: {
-            createdAt:   nowIso,
-          },
-          $addToSet: {
-            assistingAttenders: cleanAttenderId,
-          },
-        },
-        { upsert: true }
-      );
+      await upsertRegistrationsForCall(db, {
+        contactStrId,
+        primaryName: existingContact.Name || existingContact.name || rootUpdates.Name || '',
+        phone: existingContact.Phone || existingContact.phone || rootUpdates.Phone || '',
+        cleanRegCalledFor,
+        regCalledForKey,
+        cleanAttenderId,
+        cleanAttenderName: cleanAttenderName || '',
+        regLeadOwnerId,
+        regLeadOwnerName,
+        originalSource,
+        currentCallSource,
+        nowIso,
+        groupMembers,
+      });
       const regRelEntry = {
         program: cleanRegCalledFor,
         status:  'Registered / Won',
@@ -546,7 +538,8 @@ export async function executeLogCall(db, payload) {
       );
     } catch (regErr) {
       if (regErr.code === 11000 || regErr.message?.includes('E11000')) {
-        console.warn('[REGISTRATION DUP] Gracefully handled duplicate for:', contactStrId, regCalledForKey);
+        registrationWarning = `Duplicate registration key for ${contactStrId}/${regCalledForKey}: ${regErr.message}`;
+        console.warn('[REGISTRATION DUP]', registrationWarning);
       } else {
         throw regErr;
       }
@@ -572,6 +565,7 @@ export async function executeLogCall(db, payload) {
 
   return {
     success:       true,
+    ...(registrationWarning ? { registrationWarning } : {}),
     modifiedCount: updateResult.modifiedCount,
     pipelineStage: evalResult.pipelineStage,
     attemptCount:  evalResult.attemptCount,

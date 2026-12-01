@@ -69,6 +69,14 @@ export const HistoryTimeline = ({
                     ({callTypeStr})
                   </span>
                 )}
+                {Array.isArray(h.groupMembers) && h.groupMembers.length > 0 && (
+                  <span
+                    title={h.groupMembers.map(m => m?.name || m).filter(Boolean).join(", ")}
+                    className="px-1.5 py-0.5 bg-teal-50 text-teal-800 border border-teal-200 rounded text-[10px] font-bold cursor-default"
+                  >
+                    +{h.groupMembers.length} Group
+                  </span>
+                )}
               </div>
               <span className="text-slate-500 text-[10px] font-medium ml-auto">
                 {h.attenderName || "Attender"}

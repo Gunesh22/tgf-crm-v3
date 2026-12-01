@@ -89,3 +89,97 @@ export function resolveProgramOwnerForCall(contact = {}, calledFor = '', attende
     source: 'non_qualifying_fallback',
   };
 }
+
+/**
+ * Upserts the primary registration plus any optional groupMembers[] registrations
+ * for a single Reg.Done call without creating duplicate contact documents.
+ */
+export async function upsertRegistrationsForCall(db, {
+  contactStrId,
+  primaryName = '',
+  phone = '',
+  cleanRegCalledFor,
+  regCalledForKey,
+  cleanAttenderId,
+  cleanAttenderName = '',
+  regLeadOwnerId,
+  regLeadOwnerName = '',
+  originalSource = '',
+  currentCallSource = '',
+  nowIso = new Date().toISOString(),
+  groupMembers = [],
+}) {
+  const primaryRegId = `reg_${contactStrId}_${regCalledForKey}`;
+  const baseDoc = {
+    contactId: contactStrId,
+    calledForKey: regCalledForKey,
+    calledFor: cleanRegCalledFor,
+    phone,
+    attenderId: cleanAttenderId,
+    attenderName: cleanAttenderName,
+    leadOwner: regLeadOwnerId,
+    leadOwnerName: regLeadOwnerName,
+    original_source: originalSource,
+    source: currentCallSource,
+    conversionSource: currentCallSource,
+    updatedAt: nowIso,
+  };
+
+  await db.collection('registrations').updateOne(
+    { registrationId: primaryRegId },
+    {
+      $set: {
+        ...baseDoc,
+        registrationId: primaryRegId,
+        name: primaryName,
+        isGroupMember: false,
+      },
+      $setOnInsert: { createdAt: nowIso },
+      $addToSet: { assistingAttenders: cleanAttenderId },
+    },
+    { upsert: true }
+  );
+
+  const cleanMembers = Array.isArray(groupMembers)
+    ? groupMembers.map((m) => String(m?.name || m || '').trim()).filter(Boolean)
+    : null;
+
+  const savedMemberRegIds = [];
+  if (cleanMembers) {
+    for (let i = 0; i < cleanMembers.length; i++) {
+      const memberName = cleanMembers[i];
+      const memberSlug = normalizeCalledForKey(memberName) || `m${i + 2}`;
+      const memberRegId = `reg_${contactStrId}_${regCalledForKey}_gm_${memberSlug}`;
+      const memberId = `gm_${contactStrId}_${regCalledForKey}_${memberSlug}`;
+      savedMemberRegIds.push(memberRegId);
+      await db.collection('registrations').updateOne(
+        { registrationId: memberRegId },
+        {
+          $set: {
+            ...baseDoc,
+            registrationId: memberRegId,
+            memberId,
+            name: memberName,
+            primaryContactName: primaryName,
+            isGroupMember: true,
+            groupPrimaryRegId: primaryRegId,
+            groupMemberIndex: i + 2,
+          },
+          $setOnInsert: { createdAt: nowIso },
+          $addToSet: { assistingAttenders: cleanAttenderId },
+        },
+        { upsert: true }
+      );
+    }
+
+    // Sync removals if user edited/removed previously saved group members
+    await db.collection('registrations').deleteMany({
+      contactId: contactStrId,
+      calledForKey: regCalledForKey,
+      isGroupMember: true,
+      ...(savedMemberRegIds.length > 0 ? { registrationId: { $nin: savedMemberRegIds } } : {}),
+    });
+  }
+
+  return { primaryRegId, groupCount: 1 + (cleanMembers ? cleanMembers.length : 0) };
+}

@@ -2,7 +2,7 @@ import React, { useRef, useMemo, useState, useEffect } from "react";
 import { toast } from "react-hot-toast";
 import {
   Phone, Tag, CheckCircle2, AlertCircle, MessageSquare,
-  CalendarDays, Flame, HelpCircle, Bell, ArrowRightLeft, Shield, Info, History, RotateCw, Loader, X, Check, Plus, Undo2, Clock, Pencil
+  CalendarDays, Flame, HelpCircle, Bell, ArrowRightLeft, Shield, Info, History, RotateCw, Loader, X, Check, Plus, Undo2, Clock, Pencil, Users
 } from "lucide-react";
 import SearchableDropdown from "./SearchableDropdown";
 import HistoryTimeline from "./HistoryTimeline";
@@ -104,6 +104,12 @@ export const CallEntryTab = ({
   const [showStageOverridePicker, setShowStageOverridePicker] = useState(false);
   const [selectedTargetStage, setSelectedTargetStage] = useState(null);
   const [selectedQueryOutcome, setSelectedQueryOutcome] = useState("Query Solved");
+  const [showGroupPopover, setShowGroupPopover] = useState(false);
+  const familyRegistrants = Array.isArray(edited.groupMembers) ? edited.groupMembers : [];
+  const setFamilyRegistrants = (updater) => {
+    const next = typeof updater === "function" ? updater(familyRegistrants) : updater;
+    handleChange("groupMembers", next);
+  };
   const [overrideReason, setOverrideReason] = useState("");
   const [isSubmittingOverride, setIsSubmittingOverride] = useState(false);
 
@@ -850,6 +856,32 @@ export const CallEntryTab = ({
                   {programCallCount} {programCallCount === 1 ? 'call' : 'calls'} {activeProgName ? `for ${activeProgName}` : 'total'}
                 </span>
               )}
+              {Array.isArray(edited.groupMembers) && edited.groupMembers.length > 0 && (
+                <div className="relative inline-block">
+                  <button
+                    type="button"
+                    onClick={() => setShowGroupPopover(prev => !prev)}
+                    title={edited.groupMembers.map(m => m?.name || m).filter(Boolean).join(", ")}
+                    className="px-2 py-0.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded text-[10px] font-bold transition-colors cursor-pointer"
+                  >
+                    +{edited.groupMembers.length} Group
+                  </button>
+                  {showGroupPopover && (
+                    <div className="absolute right-0 mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-lg p-2 z-50 text-xs">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1.5 pb-1 border-b border-slate-100">
+                        Group Members ({edited.groupMembers.length})
+                      </div>
+                      <ul className="mt-1 space-y-0.5 max-h-36 overflow-y-auto">
+                        {edited.groupMembers.map((m, idx) => (
+                          <li key={idx} className="px-1.5 py-1 rounded text-slate-700 font-medium truncate">
+                            {idx + 2}. {m?.name || m}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <span className="text-[11px] text-slate-400 italic">
@@ -1141,6 +1173,74 @@ export const CallEntryTab = ({
                 placeholder="[ Select outcome... ]"
                 colorClass="indigo"
               />
+
+              {/* Group Registration UI Preview (when Reg.Done) */}
+              {edited.status === "Reg.Done" && (
+                <div className="mt-2.5 p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl space-y-2 animate-fade-in shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-extrabold text-emerald-950 text-xs">
+                      <Users size={15} className="text-emerald-600 shrink-0" />
+                      <span>Group Registration</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      Total: {1 + familyRegistrants.length}
+                    </span>
+                  </div>
+
+                  {familyRegistrants.length > 0 && (
+                    <div className="space-y-1.5">
+                      {familyRegistrants.map((member, idx) => (
+                        <div key={member.id} className="flex items-center gap-2 bg-white p-1.5 rounded-lg border border-emerald-200">
+                          <span className="text-[10px] font-bold text-emerald-700 px-1.5">#{idx + 2}</span>
+                          <input
+                            type="text"
+                            value={member.name}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setFamilyRegistrants((prev) =>
+                                prev.map((m) => (m.id === member.id ? { ...m, name: val } : m))
+                              );
+                            }}
+                            placeholder="Member full name..."
+                            className="flex-1 text-xs px-2 py-1 rounded border border-slate-200 focus:outline-none focus:border-emerald-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFamilyRegistrants((prev) => prev.filter((m) => m.id !== member.id))
+                            }
+                            className="text-rose-500 hover:text-rose-700 px-1.5 py-0.5 text-xs font-bold"
+                            title="Remove member"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFamilyRegistrants((prev) => [
+                          ...prev,
+                          { id: Date.now() + Math.random(), name: "" },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors shadow-2xs"
+                    >
+                      <Plus size={12} />
+                      <span>Add Member</span>
+                    </button>
+                    {familyRegistrants.length > 0 && (
+                      <span className="text-[10px] font-semibold text-emerald-700">
+                        1 primary + {familyRegistrants.length} group member{familyRegistrants.length > 1 ? "s" : ""} will be registered on save
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Previous Program Pending Selector & Indicator Banner */}
               {edited.status === "Previous Program Pending" && (
