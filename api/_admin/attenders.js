@@ -1,18 +1,6 @@
 // api/_admin/attenders.js
 import clientPromise from '../lib/mongodb.js';
-import { requireAuth, requireAdmin, sanitizeString } from '../lib/auth.js';
-
-const DEFAULT_ATTENDERS = [
-  { id: "9VZZnV00X63PzUSaGTgq", name: "Manisha", role: "attender", password: "629001", isActive: true },
-  { id: "E5Vy71mpJ7cQIw3acQgEm", name: "Sheetal Marne", role: "attender", password: "121313", isActive: true },
-  { id: "VN6h9vevwXpXU0UXm5IQ", name: "Aparna Mule", role: "attender", password: "121312", isActive: true },
-  { id: "WbND9Oa4yPUuWXVyibb3", name: "Geeta", role: "attender", password: "198291", isActive: true },
-  { id: "ZJQsev2aLqi2Ispr3j74", name: "Priyanka", role: "attender", password: "706321", isActive: true },
-  { id: "a82GcDWY69r6k936b4GC", name: "Vaishali Golande", role: "attender", password: "121314", isActive: true },
-  { id: "lrAgizMZzxqzUbJjHIBI", name: "Rakhi", role: "attender", password: "697984", isActive: true },
-  { id: "o1FPWNvI7HO4O2ylSuZm", name: "Sreeja", role: "attender", password: "646080", isActive: true },
-  { id: "pKfAHuc7UODJ8aOB1luFY", name: "Dipika", role: "attender", password: "121311", isActive: true }
-];
+import { requireAuth, requireAdmin, sanitizeString, DEFAULT_ATTENDERS } from '../lib/auth.js';
 
 export default async function handler(req, res) {
   try {

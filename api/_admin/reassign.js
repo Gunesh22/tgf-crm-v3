@@ -3,6 +3,7 @@
 // This is the ONLY way to change leadOwner — not via incoming calls.
 import clientPromise from '../lib/mongodb.js';
 import { requireAdmin, sanitizeString } from '../lib/auth.js';
+import { normalizeCalledForKey } from '../lib/calledForNormalizer.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -22,6 +23,7 @@ export default async function handler(req, res) {
       transferredByName,
       reason,               // optional reason text
       programId,
+      calledFor,            // optional: reassign only a specific program in programOwners
       status,
       count = 50,
     } = req.body || {};
@@ -34,6 +36,8 @@ export default async function handler(req, res) {
     const cleanToId = sanitizeString(toId);
     const cleanToName = sanitizeString(toName);
     const cleanProgramId = sanitizeString(programId);
+    const cleanCalledFor = sanitizeString(calledFor);
+    const cleanCalledForKey = cleanCalledFor ? normalizeCalledForKey(cleanCalledFor) : '';
     const cleanStatus = sanitizeString(status);
     const cleanReason = sanitizeString(reason);
 
@@ -109,8 +113,34 @@ export default async function handler(req, res) {
     // Build update operation
     let updateOp = {};
     const setFields = { updatedAt: nowIso };
+    const isUnassign = !cleanToId || cleanToId === 'pool' || cleanToId === 'unassigned';
 
-    if (!cleanToId || cleanToId === 'pool' || cleanToId === 'unassigned') {
+    if (cleanCalledForKey && cleanCalledForKey !== 'general') {
+      // Program-scoped reassignment: only update programOwners[cleanCalledForKey]
+      ownerHistoryEntry.calledForKey = cleanCalledForKey;
+      ownerHistoryEntry.calledFor = cleanCalledFor;
+      if (isUnassign) {
+        updateOp = {
+          $unset: { [`programOwners.${cleanCalledForKey}`]: '' },
+          $set: setFields,
+          $push: { ownerHistory: ownerHistoryEntry },
+        };
+      } else {
+        setFields[`programOwners.${cleanCalledForKey}`] = {
+          attenderId: cleanToId,
+          attenderName: cleanToName || '',
+          calledFor: cleanCalledFor,
+          calledForKey: cleanCalledForKey,
+          assignedAt: nowIso,
+          reassignedFrom: cleanFromId,
+        };
+        updateOp = {
+          $addToSet: { assignedTo: cleanToId },
+          $set: setFields,
+          $push: { ownerHistory: ownerHistoryEntry },
+        };
+      }
+    } else if (isUnassign) {
       // Remove fromId from assignedTo; clear leadOwner
       setFields.leadOwner     = null;
       setFields.leadOwnerName = '';
@@ -120,7 +150,7 @@ export default async function handler(req, res) {
         $push:  { ownerHistory: ownerHistoryEntry },
       };
     } else {
-      // Transfer: remove fromId, add toId, update leadOwner
+      // Full contact transfer: remove fromId, add toId, update leadOwner
       setFields.leadOwner     = cleanToId;
       setFields.leadOwnerName = cleanToName || '';
       updateOp = {

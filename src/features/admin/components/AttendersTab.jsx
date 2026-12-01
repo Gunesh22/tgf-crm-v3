@@ -9,16 +9,15 @@ import {
   reassignContactsToPool, reassignContactsBetweenAttenders,
   subscribeToCallLogs, getAttenderContactCount
 } from "../../../lib/db";
-import { cleanExportRow } from "../utils.jsx";
+import { cleanExportRow, EXCLUDED_ATTENDER_NAMES } from "../utils.jsx";
 import { AdminPasswordCard } from "./AdminPasswordCard";
 import { AttenderSheetModal } from "./AttenderSheetModal";
 import { ReassignModal } from "./ReassignModal";
 
 export default function AttendersTab({ programs, attenders, onReloadAttenders }) {
-  const EXCLUDED_ATTENDER_NAMES = React.useMemo(() => ["admin", "super admin", "administrator"], []);
   const filteredAttenders = React.useMemo(() => {
     return (attenders || []).filter(a => a.role !== 'admin' && a.role !== 'data_entry' && !EXCLUDED_ATTENDER_NAMES.includes((a.name || "").toLowerCase().trim()));
-  }, [attenders, EXCLUDED_ATTENDER_NAMES]);
+  }, [attenders]);
 
   const [newAttenderName, setNewAttenderName] = useState("");
   const [editingAttender, setEditingAttender] = useState(null);

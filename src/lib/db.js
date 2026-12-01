@@ -8,6 +8,8 @@ export const INCOMING_PROGRAM_NAME = "Incoming Calls";
 export const OUTGOING_PROGRAM_ID = "outgoing";
 export const OUTGOING_PROGRAM_NAME = "Outgoing Calls";
 export const DEFAULT_WHATSAPP_TEMPLATES = [];
+export const DEFAULT_SOURCE_OPTIONS = ["Inbound", "Meta", "Google", "WhatsApp", "Website", "Referral", "Walk-in", "Event", "Other"];
+export const DEFAULT_CALLED_FOR_OPTIONS = ["General Enquiry"];
 export const DEFAULT_NOT_CONNECTED_STATUSES = ["Not Connected", "NA", "Busy", "Call Cut", "switched off", "Invalid Number", "Invalid No", "Called by mistake", "No Network", "wrong no.", "no answer", "Not Picked Up", "Not Attended", "Call Log Added", "Pending"];
 export const DEFAULT_CONNECTED_STATUSES = ["Info Given", "Info given", "Interested", "Previous Program Pending", "Reg.Done", "reminder", "Reminder Given", "Reminder Pending", "Query", "Already Reg.d", "Next Time", "Next time", "Shivir done", "Not possible", "Not Interested", "Not interested"];
 export const DEFAULT_SALES_OUTCOME_OPTIONS = [
@@ -479,10 +481,8 @@ export const getProgramCallLogs = async () => [];
 export const getRegistrationMonths = async () => [];
 export const getActiveCacheMonths = async () => [];
 export const getLockedMonthlyReports = async () => [];
-export const exportCallCenterCacheToJson = async () => {};
 
 const memoryCache = new Map();
-const activeSubscriptionTimers = new Map();
 
 function createLightweightCache(contacts) {
   if (!Array.isArray(contacts)) return [];

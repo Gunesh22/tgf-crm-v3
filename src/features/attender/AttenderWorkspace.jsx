@@ -243,6 +243,17 @@ export default function AttenderView({
   const [programDropOpen, setProgramDropOpen] = useState(false);
   const [programSearch, setProgramSearch] = useState("");
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandPaletteOpen(prev => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [showStageInfoModal, setShowStageInfoModal] = useState(false);
   const [showSettingsView, setShowSettingsView] = useState(false);
   const [isSyncingDB, setIsSyncingDB] = useState(false);
@@ -605,13 +616,8 @@ export default function AttenderView({
       "background: #0284c7; color: #e0f2fe; font-weight: bold; padding: 3px 8px; border-radius: 4px;"
     );
     setIsFetchingShared(true);
-    const startTime = Date.now();
     try {
       const fresh = await fetchFreshSharedLead(row, attenderId, attenderName, true);
-      const elapsed = Date.now() - startTime;
-      if (elapsed < 800) {
-        await new Promise(res => setTimeout(res, 800 - elapsed));
-      }
       if (fresh) {
         setFreshSharedLead(fresh);
         setEditingRow(fresh);
@@ -1243,6 +1249,7 @@ export default function AttenderView({
 
   const handleClearAllFilters = () => {
     setSearchQuery("");
+    setSelectedTags([]);
     setFilterStatus("All");
     setFilterSource([]);
     setFilterCity([]);
@@ -2122,7 +2129,7 @@ export default function AttenderView({
       {/* Global Search Modal */}
       {globalSearchOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl p-6 w-[550px] max-h-[85vh] flex flex-col animate-slide-up">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 w-[calc(100%-2rem)] max-w-[550px] max-h-[85vh] flex flex-col animate-slide-up">
             <div className="flex items-center justify-between mb-4 shrink-0">
               <div>
                 <h2 className="text-lg font-black text-gray-900">Global Contact Search</h2>

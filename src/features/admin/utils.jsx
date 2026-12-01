@@ -7,6 +7,8 @@ import { PIPELINE_STAGES, getEffectiveStage, QUERY_PIPELINE_STAGES, getCanonical
 import { STATUS_STAGE_MAPPING, CURRENT_SOURCE_OPTIONS } from "../attender/utils";
 export { QUERY_PIPELINE_STAGES, getCanonicalQueryStage };
 
+export const EXCLUDED_ATTENDER_NAMES = ["admin", "super admin", "administrator", "data_entry", "data entry", "test", "admin test", "test 2", "test2"];
+
 export function parseTimestamp(t) {
   if (!t) return null;
   if (t instanceof Date) return isNaN(t.getTime()) ? null : t;

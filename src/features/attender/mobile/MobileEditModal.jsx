@@ -34,9 +34,11 @@ import EditHistoryModal from "../components/edit-modal/EditHistoryModal";
 import ProgramContextSelector from "../components/edit-modal/ProgramContextSelector";
 import { formatFollowupTime12h } from "../components/edit-modal/EasyTimePicker";
 import { CustomDateTimePicker } from "../components/edit-modal/CustomDateTimePicker";
+import CallButton from "../components/CallButton";
+import WhatsAppButton from "../components/WhatsAppButton";
 import { extractProgramsList, getProgramContext } from "../utils/programContextHelper";
-import { getEffectiveStage, PIPELINE_STAGES } from "../../../utils/pipelineEngine";
-import { getContactLeadOrigin } from "../../../utils/registrationEngine";
+import { getEffectiveStage, PIPELINE_STAGES, getProgramSpecificStatus } from "../../../utils/pipelineEngine";
+import { getContactLeadOrigin, getContactSource } from "../../../utils/registrationEngine";
 import { triggerRegistrationConfetti } from "../../../utils/confetti";
 
 export default function MobileEditModal({
@@ -899,20 +901,16 @@ export default function MobileEditModal({
 
           {/* Action Buttons Row: Call & WhatsApp */}
           <div className="flex items-center gap-2.5 pt-1">
-            <a
-              href={`tel:${edited.Phone || edited.Mobile}`}
-              className="flex-1 py-2.5 px-4 rounded-full border border-white/40 bg-white/10 hover:bg-white/20 active:bg-white/30 text-white font-bold text-xs flex items-center justify-center gap-2 transition"
-            >
-              <Phone size={15} /> Call
-            </a>
-            <a
-              href={`https://wa.me/${(edited.Phone || edited.Mobile || "").replace(/\D/g, "")}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex-1 py-2.5 px-4 rounded-full bg-[#10b981] hover:bg-[#059669] active:bg-[#047857] text-white font-bold text-xs flex items-center justify-center gap-2 transition shadow-md"
-            >
-              <MessageSquare size={15} /> WhatsApp
-            </a>
+            <CallButton phone={edited.Phone || edited.Mobile} variant="header" />
+            <WhatsAppButton
+              phone={edited.Phone || edited.Mobile}
+              name={edited.Name || edited.name || "Unknown Lead"}
+              program={edited.calledFor || edited["Called For"] || edited.program || row?.calledFor || row?.["Called For"] || ""}
+              city={edited.City || edited.city || row?.City || row?.city || ""}
+              attenderName={activeAttenderName || attenderName || ""}
+              variant="header"
+              attenderId={activeAttenderId}
+            />
           </div>
         </div>
 
@@ -1567,8 +1565,10 @@ export default function MobileEditModal({
                     <MapPin size={11} className="text-red-500" /> CITY *
                   </label>
                   <CityAutofillInput
-                    value={edited.City || ""}
-                    onChange={val => handleChange("City", val)}
+                    cityValue={edited.City || ""}
+                    stateValue={edited.State || ""}
+                    onChangeCity={val => handleChange("City", val)}
+                    onChangeState={val => handleChange("State", val)}
                   />
                 </div>
 
@@ -1615,13 +1615,18 @@ export default function MobileEditModal({
       {/* Edit History Modal Overlay */}
       {showEditHistory && (
         <EditHistoryModal
-          row={edited}
-          attenderId={attenderId}
-          attenderName={attenderName}
+          isOpen={showEditHistory}
           onClose={() => setShowEditHistory(false)}
-          onHistoryUpdated={(newHistory) => {
-            handleChange("history", newHistory);
-          }}
+          edited={edited}
+          setEdited={setEdited}
+          row={row}
+          onSave={onSave}
+          calledForField={edited.calledFor || edited["Called For"] || ""}
+          sourceField={edited.Source || edited.source || ""}
+          attenderId={attenderId}
+          onParentClose={onClose}
+          onSaveAll={handleSaveAndClose}
+          mergedHistory={Array.isArray(edited.history) ? edited.history : []}
         />
       )}
     </div>

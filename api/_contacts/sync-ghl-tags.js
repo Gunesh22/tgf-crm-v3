@@ -3,13 +3,10 @@ import clientPromise, { ensureIndexes } from '../lib/mongodb.js';
 import { ObjectId } from 'mongodb';
 import { buildPhoneDuplicateFilter, extractLast10, normalizePhone } from '../lib/phoneNormalizer.js';
 import { requireAuth, sanitizeString } from '../lib/auth.js';
+import { setCorsHeaders, getGhlConfig } from '../lib/ghlConfig.js';
 
 export default async function handler(req, res) {
-  // Enable CORS
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version');
+  setCorsHeaders(res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -51,15 +48,13 @@ export default async function handler(req, res) {
       ])).filter(Boolean);
 
       let ghlContact = null;
-      const GHL_TOKEN = process.env.GHL_TOKEN || process.env.VITE_GHL_TOKEN || process.env.GHL_API_KEY || process.env.GHL_KEY || process.env.GOHIGHLEVEL_TOKEN || '';
-      const GHL_LOCATION_ID = process.env.GHL_LOCATION_ID || process.env.VITE_GHL_LOCATION_ID || process.env.LOCATION_ID || process.env.GHL_LOCATION || '';
+      const { token: GHL_TOKEN, locationId: GHL_LOCATION_ID, version: GHL_VERSION, isV1 } = getGhlConfig();
       
       if (GHL_TOKEN) {
-        const isV1 = !GHL_TOKEN.startsWith("pit-");
         const headers = { "Authorization": `Bearer ${GHL_TOKEN}` };
         if (!isV1) {
           headers["Content-Type"] = "application/json";
-          headers["Version"] = process.env.GHL_VERSION || process.env.VITE_GHL_VERSION || "2021-07-28";
+          headers["Version"] = GHL_VERSION;
         }
 
         for (const q of searchQueries) {

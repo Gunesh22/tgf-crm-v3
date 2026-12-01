@@ -1433,7 +1433,7 @@ export default function CallIntelligenceTab({
       XLSX.writeFile(wb, `TGF_Call_Intelligence_${startDate}_to_${endDate}.xlsx`);
     } catch (err) {
       console.error("Failed to export Excel report", err);
-      alert("Failed to export Excel: " + err.message);
+      toast.error("Failed to export Excel: " + err.message);
     }
   };
 

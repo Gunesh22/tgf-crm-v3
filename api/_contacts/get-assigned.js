@@ -1,5 +1,5 @@
 import clientPromise, { ensureIndexes } from '../lib/mongodb.js';
-import { requireAuth, sanitizeString, isSameAttender, verifyAttenderAccess, ID_ALIASES } from '../lib/auth.js';
+import { requireAuth, sanitizeString, verifyAttenderAccess, ID_ALIASES } from '../lib/auth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -30,22 +30,6 @@ export default async function handler(req, res) {
 
     const attenderId = rawAttenderId;
     const attenderName = rawAttenderName;
-
-    // Known attender ID aliases for seamless backwards-compatible query resolution
-    const ID_ALIASES = {
-      'priyanka': 'ZJQsev2aLqi2ispr3j74',
-      'attender_3': 'ZJQsev2aLqi2ispr3j74',
-      'zjqsev2alqi2ispr3j74': 'ZJQsev2aLqi2ispr3j74',
-      'manisha': '9VZZnV00X63PzUSaGTgq',
-      'attender_4': '9VZZnV00X63PzUSaGTgq',
-      '9vzznv00x63pzusagtgq': '9VZZnV00X63PzUSaGTgq',
-      'geeta': 'WbND9Oa4yPUuWXVyibb3',
-      'attender_5': 'WbND9Oa4yPUuWXVyibb3',
-      'wbnd9oa4ypuuwxvyibb3': 'WbND9Oa4yPUuWXVyibb3',
-      'rakhi': 'lrAgizMZzxqzUbJjHIBI',
-      'lragizmzzxqzubjjhibi': 'lrAgizMZzxqzUbJjHIBI',
-      'iragizmzzxqzubjjhibi': 'lrAgizMZzxqzUbJjHIBI',
-    };
 
     const ID_NAME_MAP = {
       'ZJQsev2aLqi2ispr3j74': 'Priyanka',

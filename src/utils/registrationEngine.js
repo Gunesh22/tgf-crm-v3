@@ -413,6 +413,73 @@ export function isRawIdString(str) {
   return false;
 }
 
+export function isUseProgramOwnersEnabled() {
+  if (typeof process !== 'undefined' && process.env && process.env.USE_PROGRAM_OWNERS === 'false') {
+    return false;
+  }
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      if (window.localStorage.getItem('USE_PROGRAM_OWNERS') === 'false') return false;
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return true;
+}
+
+export function getProgramOwnerFromContact(contact, calledForOrKey = '') {
+  if (!contact || typeof contact !== 'object') return null;
+  const raw = String(calledForOrKey || '').trim().toLowerCase();
+  if (!raw || raw === 'general' || raw === 'reminder' || raw === 'invitation-call' || raw === 'invitationcall') {
+    return null;
+  }
+  const hyphenKey = raw.replace(/[\s_-]+/g, '-');
+  const compactTarget = raw.replace(/[\s_-]+/g, '');
+
+  // 1. Authoritative contact.programOwners map
+  if (contact.programOwners && typeof contact.programOwners === 'object') {
+    if (contact.programOwners[hyphenKey] && contact.programOwners[hyphenKey].attenderId) {
+      return contact.programOwners[hyphenKey];
+    }
+    for (const [k, entry] of Object.entries(contact.programOwners)) {
+      if (!entry || !entry.attenderId) continue;
+      const compactK = String(k).toLowerCase().replace(/[\s_-]+/g, '');
+      const compactProg = String(entry.calledFor || '').toLowerCase().replace(/[\s_-]+/g, '');
+      if (compactK === compactTarget || (compactProg && compactProg === compactTarget)) {
+        return entry;
+      }
+    }
+  }
+
+  // 2. Fallback: derive first qualifying touch for this specific program from contact.history
+  if (Array.isArray(contact.history) && contact.history.length > 0) {
+    const sorted = [...contact.history].sort((a, b) => {
+      const ta = parseTimestamp(a?.timestamp || a?.createdAt || a?.date)?.getTime() || 0;
+      const tb = parseTimestamp(b?.timestamp || b?.createdAt || b?.date)?.getTime() || 0;
+      return ta - tb;
+    });
+    for (const h of sorted) {
+      if (!h) continue;
+      const hProg = h.calledFor || h['Called For'] || h.calledForKey || h.program || '';
+      const hCompact = String(hProg).toLowerCase().replace(/[\s_-]+/g, '');
+      if (!hCompact || hCompact !== compactTarget) continue;
+      const purpose = String(h.callPurpose || '').toUpperCase().trim();
+      const st = String(h.status || h.callStatus || '').toLowerCase().trim();
+      if (purpose === 'REMINDER' || st === 'reminder') continue;
+      const hAttId = String(h.attenderId || h.callAttenderId || h.userId || '').trim();
+      if (!hAttId || hAttId === 'unknown' || hAttId === 'legacy') continue;
+      return {
+        attenderId: hAttId,
+        attenderName: String(h.attenderName || h.callAttenderName || h.user || '').trim(),
+        calledFor: hProg,
+        calledForKey: hyphenKey,
+      };
+    }
+  }
+
+  return null;
+}
+
 // ── Canonical Attribution Resolver ──────────────────────────────────────────
 export function resolveRegistrationAttribution(reg = {}, contact = null, calledForKey = '') {
   const r = reg || {};
@@ -471,11 +538,17 @@ export function resolveRegistrationAttribution(reg = {}, contact = null, calledF
     }
   }
 
-  // 2. Identify Lead Owner (the person who owns the lead context / primary credit)
+  // 2. Identify Lead Owner (per-program owner first when enabled, then legacy contact leadOwner)
   let leadOwnerId = '';
   let leadOwnerName = '';
+  const progLookupKey = calledForKey || r.calledForKey || r.calledFor || r.programName || '';
+  const programOwnerEntry = isUseProgramOwnersEnabled()
+    ? getProgramOwnerFromContact(contact, progLookupKey)
+    : null;
 
-  if (r.leadOwner && String(r.leadOwner).trim()) {
+  if (programOwnerEntry?.attenderId && String(programOwnerEntry.attenderId).trim()) {
+    leadOwnerId = String(programOwnerEntry.attenderId).trim();
+  } else if (r.leadOwner && String(r.leadOwner).trim()) {
     leadOwnerId = String(r.leadOwner).trim();
   } else if (contact?.leadOwner && String(contact.leadOwner).trim()) {
     leadOwnerId = String(contact.leadOwner).trim();
@@ -483,7 +556,9 @@ export function resolveRegistrationAttribution(reg = {}, contact = null, calledF
     leadOwnerId = String(contact.attenderId).trim();
   }
 
-  if (r.leadOwnerName && String(r.leadOwnerName).trim() && !isRawIdString(r.leadOwnerName)) {
+  if (programOwnerEntry?.attenderName && String(programOwnerEntry.attenderName).trim() && !isRawIdString(programOwnerEntry.attenderName)) {
+    leadOwnerName = String(programOwnerEntry.attenderName).trim();
+  } else if (r.leadOwnerName && String(r.leadOwnerName).trim() && !isRawIdString(r.leadOwnerName)) {
     leadOwnerName = String(r.leadOwnerName).trim();
   } else if (contact?.leadOwnerName && String(contact.leadOwnerName).trim() && !isRawIdString(contact.leadOwnerName)) {
     leadOwnerName = String(contact.leadOwnerName).trim();

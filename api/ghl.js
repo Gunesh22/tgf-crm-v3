@@ -1,24 +1,19 @@
+import { setCorsHeaders, getGhlConfig } from './lib/ghlConfig.js';
+
 export default async function handler(req, res) {
-  // Enable CORS
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version');
+  setCorsHeaders(res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
   try {
-    const GHL_TOKEN = process.env.GHL_TOKEN || process.env.VITE_GHL_TOKEN || process.env.GHL_API_KEY || process.env.GHL_KEY || process.env.GOHIGHLEVEL_TOKEN || '';
-    const GHL_LOCATION_ID = process.env.GHL_LOCATION_ID || process.env.VITE_GHL_LOCATION_ID || process.env.LOCATION_ID || process.env.GHL_LOCATION || '';
-    const GHL_VERSION = process.env.GHL_VERSION || process.env.VITE_GHL_VERSION || "2021-07-28";
+    const { token: GHL_TOKEN, locationId: GHL_LOCATION_ID, version: GHL_VERSION, isV1 } = getGhlConfig();
 
     if (!GHL_TOKEN) {
       return res.status(200).json({ configured: false, error: "GHL_TOKEN not configured on server" });
     }
 
-    const isV1 = !GHL_TOKEN.startsWith("pit-");
     const { endpoint, method = "GET", payload, params } = req.body || req.query || {};
 
     let targetUrl = "";

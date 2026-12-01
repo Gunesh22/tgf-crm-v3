@@ -3,6 +3,8 @@
 // Server-side canonical authority on duplicate detection and atomic profile merging.
 import clientPromise from '../lib/mongodb.js';
 import { buildPhoneDuplicateFilter } from '../lib/phoneNormalizer.js';
+import { normalizeCalledForKey } from '../lib/calledForNormalizer.js';
+import { isQualifyingProgramForOwnership } from '../lib/programOwners.js';
 import { executeLogCall, evaluateStageServer } from './log-call.js';
 import { requireAuth, sanitizeString, isSameAttender, verifyAttenderAccess } from '../lib/auth.js';
 
@@ -157,6 +159,21 @@ export default async function handler(req, res) {
       pipelineStage: initialStage,
       leadOwner:     cleanAttenderId,
       leadOwnerName: cleanAttenderName || '',
+      programOwners: isQualifyingProgramForOwnership(targetCalledForVal, {
+        callPurpose: callPurposeVal,
+        status: updates.status || 'Pending',
+      })
+        ? {
+            [normalizeCalledForKey(targetCalledForVal)]: {
+              attenderId: cleanAttenderId,
+              attenderName: cleanAttenderName || '',
+              calledFor: targetCalledForVal,
+              calledForKey: normalizeCalledForKey(targetCalledForVal),
+              assignedAt: nowIso,
+              source: currentSourceVal || '',
+            },
+          }
+        : {},
       ownerHistory:  [],
       programRelationships: [],
       assignedTo:    [cleanAttenderId],

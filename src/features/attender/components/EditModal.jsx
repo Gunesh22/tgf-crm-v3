@@ -1422,7 +1422,7 @@ export const EditModal = ({
 
       const isCallTab = activeTab === "call";
 
-      if (!hasChanges && !isCallTab) {
+      if (!hasChanges && (!isCallTab || !String(targetEdited.callType || "").trim())) {
         console.log("No changes detected. Closing modal without saving.");
         toast.success("No changes detected.");
         if (onClose) onClose();
@@ -2321,7 +2321,7 @@ export const EditModal = ({
             <div />
           )}
           <div className="flex items-center gap-4 text-xs font-bold text-slate-400 tracking-wider uppercase">
-            {saving ? "Saving..." : "All exits auto-save"}
+            {saving ? "Saving..." : "Click Save & Close to apply"}
           </div>
           <button disabled={saving} onClick={() => handleSaveAndClose()} className="px-8 py-3.5 bg-indigo-600 border border-indigo-600 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md shadow-indigo-500/20 hover:bg-indigo-700 transition active:scale-95 leading-none flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer">
             {saving && <Loader size={14} className="animate-spin" />} Save & Close

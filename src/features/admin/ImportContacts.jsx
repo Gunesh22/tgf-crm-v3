@@ -486,7 +486,7 @@ export default function ImportContacts({ programs, onImportComplete }) {
                 value={crmQuery}
                 onChange={e => setCrmQuery(e.target.value)}
                 onFocus={() => setShowSuggestions(true)}
-                onBlur={() => setTimeout(() => setShowSuggestions(false), 250)}
+                onBlur={() => setShowSuggestions(false)}
                 disabled={isCrmFetching || isCrmImporting || crmStatus !== "connected"}
                 className="w-full h-9 pl-9 pr-3 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-800 focus:ring-1 focus:ring-indigo-500 outline-none"
               />

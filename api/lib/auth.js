@@ -241,3 +241,49 @@ export async function verifyAttenderAccess(db, session, targetAttenderId) {
 
   return isSameAttender(targetAttenderId, session);
 }
+
+const ADMIN_SALT = process.env.ADMIN_PASSWORD_SALT || 'tgf_crm_admin_salt_v1';
+const DEFAULT_INITIAL_PASS = process.env.DEFAULT_ADMIN_PASSWORD || '198219';
+
+export function hashAdminPassword(password) {
+  return crypto.pbkdf2Sync(String(password), ADMIN_SALT, 10000, 64, 'sha512').toString('hex');
+}
+
+export function verifyAdminPassword(inputPassword, storedHash) {
+  if (!inputPassword || !storedHash) return false;
+  const calculated = hashAdminPassword(inputPassword);
+  try {
+    return crypto.timingSafeEqual(Buffer.from(calculated, 'hex'), Buffer.from(storedHash, 'hex'));
+  } catch (e) {
+    return false;
+  }
+}
+
+export async function getOrCreateAdminAuth(collection) {
+  let doc = await collection.findOne({ _id: 'admin_auth' });
+  if (!doc) {
+    const initialHash = hashAdminPassword(DEFAULT_INITIAL_PASS);
+    const newDoc = {
+      _id: 'admin_auth',
+      username: 'admin',
+      passwordHash: initialHash,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    await collection.insertOne(newDoc);
+    doc = newDoc;
+  }
+  return doc;
+}
+
+export const DEFAULT_ATTENDERS = [
+  { id: "9VZZnV00X63PzUSaGTgq", name: "Manisha", role: "attender", password: "629001", isActive: true },
+  { id: "E5Vy71mpJ7cQIw3acQgEm", name: "Sheetal Marne", role: "attender", password: "121313", isActive: true },
+  { id: "VN6h9vevwXpXU0UXm5IQ", name: "Aparna Mule", role: "attender", password: "121312", isActive: true },
+  { id: "WbND9Oa4yPUuWXVyibb3", name: "Geeta", role: "attender", password: "198291", isActive: true },
+  { id: "ZJQsev2aLqi2Ispr3j74", name: "Priyanka", role: "attender", password: "706321", isActive: true },
+  { id: "a82GcDWY69r6k936b4GC", name: "Vaishali Golande", role: "attender", password: "121314", isActive: true },
+  { id: "lrAgizMZzxqzUbJjHIBI", name: "Rakhi", role: "attender", password: "697984", isActive: true },
+  { id: "o1FPWNvI7HO4O2ylSuZm", name: "Sreeja", role: "attender", password: "646080", isActive: true },
+  { id: "pKfAHuc7UODJ8aOB1luFY", name: "Dipika", role: "attender", password: "121311", isActive: true }
+];

@@ -1,7 +1,7 @@
 import React from "react";
 import {
   ArrowLeft, Search, Plus, MapPin, PhoneOutgoing, Flame, Clock, CheckCircle2, AlertCircle,
-  Bell, Sparkles, UserCheck, Download, Users, RefreshCw, Loader, Settings
+  Bell, Sparkles, UserCheck, Users, RefreshCw, Loader, Settings
 } from "lucide-react";
 import { formatContactName, getSharedAttenders } from "../utils";
 import { AttenderFilters } from "../components/AttenderFilters";
@@ -24,6 +24,7 @@ export default function MobileAttenderView({
   isRebuildingCache,
   setEditingRow,
   setGlobalSearchOpen,
+  onTriggerSearch,
   showAdvancedFilters,
   setShowAdvancedFilters,
   resetOtherFilters,
@@ -207,15 +208,6 @@ export default function MobileAttenderView({
 
           <button
             type="button"
-            onClick={() => exportTelemetryJSON(attenderName || "Attender")}
-            className="w-9 h-9 rounded-full bg-slate-900 border border-slate-700 flex items-center justify-center text-emerald-400 hover:bg-slate-800 transition active:scale-95 shadow-sm"
-            title="Download Today's EOD Telemetry Log"
-          >
-            <Download size={16} />
-          </button>
-
-          <button
-            type="button"
             onClick={handleSyncDB || handleRebuildCache}
             disabled={isSyncingDB || isRebuildingCache}
             className="w-9 h-9 rounded-full bg-[#1e293b] text-indigo-300 border border-indigo-500/30 flex items-center justify-center hover:bg-indigo-900 transition active:scale-95 disabled:opacity-50"
@@ -309,6 +301,7 @@ export default function MobileAttenderView({
           programs={programs}
           selectedProgramId={selectedProgramId}
           setSelectedProgramId={setSelectedProgramId}
+          onTriggerSearch={onTriggerSearch}
           hideTagFilter={true}
           hideSort={true}
         />

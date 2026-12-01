@@ -77,7 +77,10 @@ export default function FunnelReportsTab({
   }, [summary, leadTab, leadSearch]);
 
   const handleExportExcel = () => {
-    if (!summary || summary.matchingContacts.length === 0) return;
+    if (!summary || summary.matchingContacts.length === 0) {
+      toast.info("No matching contacts to export");
+      return;
+    }
 
     const data = summary.matchingContacts.map((c, idx) => {
       const callDir = determineCallType(c, c);
@@ -226,7 +229,8 @@ export default function FunnelReportsTab({
 
               <button
                 onClick={handleExportExcel}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition cursor-pointer"
+                disabled={!summary || summary.totalCount === 0}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Download size={14} /> Export Excel ({summary.totalCount})
               </button>

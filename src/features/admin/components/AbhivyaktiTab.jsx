@@ -6,6 +6,7 @@ import {
   Download, Calendar, TrendingUp, UserCheck, Smile, Info, Search, X, ChevronDown, Check, ChevronRight, RotateCw
 } from "lucide-react";
 import { CONNECTED_STATUSES, getContactKhoji, renderVal, getContactLeadOrigin, getContactSource, getCanonicalRegistrations, sanitizeSource } from "../utils.jsx";
+import { getProgramOwnerFromContact, isUseProgramOwnersEnabled } from "../../../utils/registrationEngine.js";
 
 function ReportSection({ title, subtitle, badge, action, children, defaultOpen = true }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -273,6 +274,13 @@ export const getRegistrationPrimaryAttender = (r) => {
 // Lead Owner helper specifically for identifying the original assigned owner (nurturer) vs assisting converter
 export const getRegistrationLeadOwner = (r) => {
   if (!r) return "Direct / Online";
+  if (isUseProgramOwnersEnabled() && r.programOwners) {
+    const progKey = r.calledForKey || r.calledFor || r["Called For"] || r.programName || "";
+    const progOwner = getProgramOwnerFromContact(r, progKey);
+    if (progOwner?.attenderName && String(progOwner.attenderName).trim()) {
+      return String(progOwner.attenderName).trim();
+    }
+  }
   const assigned = r.leadOwnerName || r.leadOwner || r.attenderName || r.assignedTo || r.assignedAttender || r.attender;
   if (assigned && String(assigned).trim() && String(assigned).trim() !== "Unknown" && String(assigned).trim() !== "Unassigned") {
     return String(assigned).trim();
@@ -295,7 +303,8 @@ export default function AbhivyaktiTab({
   callLogs = [],
   loading = false,
   selectedMonth,
-  setSelectedMonth
+  setSelectedMonth,
+  onRefresh
 }) {
   // Local filter states
   const [selectedCallTypes, setSelectedCallTypes] = useState([]);
@@ -914,11 +923,14 @@ export default function AbhivyaktiTab({
           <button
             type="button"
             onClick={() => {
-              toast.loading("Refreshing registrations data...", { id: "refresh-regs" });
               try {
                 localStorage.removeItem("abhivyakti_registrations_cache");
               } catch {}
-              window.location.reload();
+              if (onRefresh) {
+                onRefresh();
+              } else {
+                toast.success("Cache cleared");
+              }
             }}
             className="flex items-center gap-1.5 h-8 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-medium text-xs rounded-md transition-colors cursor-pointer"
             title="Purge local cache and re-fetch latest registrations"

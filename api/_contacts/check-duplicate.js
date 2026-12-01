@@ -1,14 +1,11 @@
 // api/_contacts/check-duplicate.js
 import clientPromise, { ensureIndexes } from '../lib/mongodb.js';
-import { ObjectId } from 'mongodb';
 import { buildPhoneDuplicateFilter } from '../lib/phoneNormalizer.js';
 import { requireAuth, sanitizeString } from '../lib/auth.js';
+import { setCorsHeaders } from '../lib/ghlConfig.js';
 
 export default async function handler(req, res) {
-  // Enable CORS
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  setCorsHeaders(res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();

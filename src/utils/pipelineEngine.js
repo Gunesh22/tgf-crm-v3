@@ -66,7 +66,7 @@ export function resolveGraphTransition(currentStage, outcome, program = null) {
   // 1. Primary Source of Truth: Database cached settings (MongoDB -> App)
   if (typeof window !== "undefined" && window.localStorage) {
     try {
-      const cachedSettings = window.localStorage.getItem("crm_call_center_options");
+      const cachedSettings = window.localStorage.getItem("crm_settings_options_cache") || window.localStorage.getItem("crm_call_center_options");
       if (cachedSettings) {
         const parsedSettings = JSON.parse(cachedSettings);
         const wf = parsedSettings?.pipelineWorkflow;
@@ -424,7 +424,11 @@ export function evaluatePipeline(contact = {}, callEvent = {}, options = {}) {
     ? options.attemptingCallThreshold
     : 5;
   const calledFor = callEvent.calledFor || callEvent["Called For"] || contact["Called For"] || contact.calledFor || null;
-  const attenderId = callEvent.attenderId || callEvent.callAttenderId || contact.attenderId || contact.leadOwner || null;
+  const progOwnerKey = calledFor ? String(calledFor).trim().toLowerCase().replace(/[\s_-]+/g, "-") : "";
+  const progOwnerId = progOwnerKey && contact.programOwners?.[progOwnerKey]?.attenderId
+    ? contact.programOwners[progOwnerKey].attenderId
+    : null;
+  const attenderId = callEvent.attenderId || callEvent.callAttenderId || contact.attenderId || progOwnerId || contact.leadOwner || null;
   const currentStage = getEffectiveStage(contact, calledFor, attenderId) || (calledFor ? null : normalizeStageStr(contact.pipelineStage));
   const currentRank  = currentStage ? (STAGE_RANKS[currentStage] || 0) : 0;
 
@@ -637,10 +641,6 @@ export function getPipelineStageConfig(stage) {
  * Extracts program-specific status (purposeOutcome) from registrations, attenderStates, history, or active contact state.
  */
 export function getProgramSpecificStatus(contact = {}, targetProg = "", attenderId = null) {
-  const normalizeKey = (str) => {
-    if (!str || typeof str !== "string") return "";
-    return str.trim().toLowerCase().replace(/[\s_-]+/g, "");
-  };
   const targetKey = normalizeKey(targetProg);
   if (!targetKey) return contact.status || "";
 
@@ -717,11 +717,6 @@ export function normalizeProgramStates(contact = {}) {
     if (INVALID_NUMBER_STATUSES.some(inv => s.includes(inv.toLowerCase()))) return PIPELINE_STAGES.CLOSED_INVALID;
     if (UNCONNECTED_CALL_STATUSES.some(unc => s.includes(unc.toLowerCase()))) return PIPELINE_STAGES.ATTEMPTING;
     return null;
-  };
-
-  const normalizeKey = (str) => {
-    if (!str || typeof str !== "string") return "";
-    return str.trim().toLowerCase().replace(/[\s_-]+/g, "");
   };
 
   const updateStateEntry = (attId, pKey, stateObj, isHistory = false) => {
@@ -872,13 +867,15 @@ export function normalizeProgramStates(contact = {}) {
   // 4. Fallback for root contact stage (ONLY if no history/attenderState exists for that program)
   const rootProg = contact["Called For"] || contact.calledFor || contact.called_for || "";
   const rootPKey = normalizeKey(rootProg);
-  const rootAttId = contact.leadOwner || contact.attenderId || "default";
+  const rootHyphenKey = rootProg ? String(rootProg).trim().toLowerCase().replace(/[\s_-]+/g, "-") : "";
+  const rootProgOwner = rootHyphenKey ? contact.programOwners?.[rootHyphenKey] : null;
+  const rootAttId = rootProgOwner?.attenderId || contact.leadOwner || contact.attenderId || "default";
   const rootStage = contact.pipelineStage;
 
   if (rootStage && rootPKey) {
     updateStateEntry(rootAttId, rootPKey, {
       attenderId: rootAttId,
-      attenderName: contact.leadOwnerName || "",
+      attenderName: rootProgOwner?.attenderName || contact.leadOwnerName || "",
       programKey: rootPKey,
       program: rootProg,
       pipelineStage: rootStage,

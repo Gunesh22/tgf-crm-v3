@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { X, Trash2, Save } from "lucide-react";
-const doc = () => {};
-import { db } from "../../../../lib/firebase";
 import { toast } from "react-hot-toast";
 import { updateCallLog, subscribeToSettingsOptions } from "../../../../lib/db";
 import SearchableDropdown from "./SearchableDropdown";

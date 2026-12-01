@@ -1,41 +1,6 @@
 // api/_admin/admin-auth.js
 import clientPromise from '../lib/mongodb.js';
-import crypto from 'crypto';
-import { createSessionToken, setSessionCookie, requireAdmin, sanitizeString } from '../lib/auth.js';
-
-const SALT = 'tgf_crm_admin_salt_v1';
-const DEFAULT_INITIAL_PASS = '198219';
-
-function hashPassword(password) {
-  return crypto.pbkdf2Sync(String(password), SALT, 10000, 64, 'sha512').toString('hex');
-}
-
-function verifyPassword(inputPassword, storedHash) {
-  if (!inputPassword || !storedHash) return false;
-  const calculated = hashPassword(inputPassword);
-  try {
-    return crypto.timingSafeEqual(Buffer.from(calculated, 'hex'), Buffer.from(storedHash, 'hex'));
-  } catch (e) {
-    return false;
-  }
-}
-
-async function getOrCreateAdminAuth(collection) {
-  let doc = await collection.findOne({ _id: 'admin_auth' });
-  if (!doc) {
-    const initialHash = hashPassword(DEFAULT_INITIAL_PASS);
-    const newDoc = {
-      _id: 'admin_auth',
-      username: 'admin',
-      passwordHash: initialHash,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-    await collection.insertOne(newDoc);
-    doc = newDoc;
-  }
-  return doc;
-}
+import { createSessionToken, setSessionCookie, requireAdmin, sanitizeString, hashAdminPassword as hashPassword, verifyAdminPassword as verifyPassword, getOrCreateAdminAuth } from '../lib/auth.js';
 
 export default async function handler(req, res) {
   try {

@@ -121,8 +121,13 @@ function getAttenderAttempts(logs, attenderName, attenderId) {
       let isTeamAssist = false;
       let convertedFor = null;
       if (canonicalStatus === "Reg.Done") {
-        const pKey = String(calledFor || log.calledFor || '').toLowerCase().replace(/[\s_-]+/g, '');
-        const attribution = resolveRegistrationAttribution(null, log, pKey);
+        const regProg = calledFor || log.calledFor || '';
+        const pKey = String(regProg).toLowerCase().replace(/[\s_-]+/g, '');
+        const attribution = resolveRegistrationAttribution(
+          { attenderId: attId, attenderName: attName, calledFor: regProg },
+          log,
+          pKey
+        );
         if (attribution.isSharedConversion && isOurAttender(attribution.converterName, attribution.converterId)) {
           isTeamAssist = true;
           convertedFor = attribution.leadOwnerName;

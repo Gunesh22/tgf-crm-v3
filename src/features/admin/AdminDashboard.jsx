@@ -69,6 +69,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
   }, [isAdmin]);
 
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
 
   // Hoisted subscription to all call logs
   useEffect(() => {
@@ -76,7 +77,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
     setCallLogsLoading(true);
     const unsubLogs = subscribeToAllCallLogs("ALL", selectedMonth, (logs, isServerFresh) => {
       setCallLogs(logs);
-      if (isServerFresh || (Array.isArray(logs) && logs.length > 0)) {
+      if (isServerFresh || Array.isArray(logs)) {
         setCallLogsLoading(false);
       }
     }, refreshTrigger > 0, true);
@@ -311,6 +312,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
                   callLogsLoading={callLogsLoading}
                   selectedMonth={selectedMonth}
                   setSelectedMonth={setSelectedMonth}
+                  onRefresh={handleManualRefresh}
                 />
               )}
               {activeTab === "call-intelligence" && (
@@ -385,6 +387,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
                   loading={registrationsLoading || callLogsLoading}
                   selectedMonth={selectedMonth}
                   setSelectedMonth={setSelectedMonth}
+                  onRefresh={handleManualRefresh}
                 />
               )}
               {activeTab === "settings" && <SettingsTab />}

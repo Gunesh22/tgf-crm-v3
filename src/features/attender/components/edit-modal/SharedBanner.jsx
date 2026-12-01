@@ -3,6 +3,7 @@ import { Users, RotateCw } from "lucide-react";
 import { getSharedAttenders } from "../../utils";
 import { isLeadShared } from "../../../../lib/db";
 import { getEffectiveStage, getPipelineStageConfig } from "../../../../utils/pipelineEngine";
+import { getProgramOwnerFromContact, isUseProgramOwnersEnabled } from "../../../../utils/registrationEngine";
 import StageInfoModal from "./StageInfoModal";
 
 export const SharedBanner = ({
@@ -51,9 +52,11 @@ export const SharedBanner = ({
 
   if (!isShared || otherAttenders.length === 0) return null;
 
-  // Identify Lead Owner vs Shared Attender target
-  const leadOwnerId = String(baseLead.leadOwner || baseLead.leadOwnerId || "").trim();
-  const leadOwnerName = String(baseLead.leadOwnerName || "").trim();
+  // Identify Lead Owner vs Shared Attender target (program-scoped when USE_PROGRAM_OWNERS is enabled)
+  const activeProg = edited?.calledFor || edited?.["Called For"] || baseLead["Called For"] || baseLead.calledFor || "";
+  const progOwner = isUseProgramOwnersEnabled() ? getProgramOwnerFromContact(baseLead, activeProg) : null;
+  const leadOwnerId = String(progOwner?.attenderId || baseLead.leadOwner || baseLead.leadOwnerId || "").trim();
+  const leadOwnerName = String(progOwner?.attenderName || baseLead.leadOwnerName || "").trim();
   const isViewerOwner = isCurrentAttender(leadOwnerId) || isCurrentAttender(leadOwnerName);
 
   let otherName = "";

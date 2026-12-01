@@ -1,37 +1,7 @@
 // api/auth/login.js
 // Server-side authentication endpoint handling password verification and session cookie generation.
 import clientPromise from '../lib/mongodb.js';
-import crypto from 'crypto';
-import { createSessionToken, setSessionCookie, clearSessionCookie, sanitizeString, getSession } from '../lib/auth.js';
-
-const ADMIN_SALT = 'tgf_crm_admin_salt_v1';
-const DEFAULT_INITIAL_PASS = '198219';
-
-function hashAdminPassword(password) {
-  return crypto.pbkdf2Sync(String(password), ADMIN_SALT, 10000, 64, 'sha512').toString('hex');
-}
-
-function verifyAdminPassword(inputPassword, storedHash) {
-  if (!inputPassword || !storedHash) return false;
-  const calculated = hashAdminPassword(inputPassword);
-  try {
-    return crypto.timingSafeEqual(Buffer.from(calculated, 'hex'), Buffer.from(storedHash, 'hex'));
-  } catch (e) {
-    return false;
-  }
-}
-
-const FALLBACK_ATTENDERS = [
-  { id: "9VZZnV00X63PzUSaGTgq", name: "Manisha", role: "attender", password: "629001" },
-  { id: "E5Vy71mpJ7cQIw3acQgEm", name: "Sheetal Marne", role: "attender", password: "121313" },
-  { id: "VN6h9vevwXpXU0UXm5IQ", name: "Aparna Mule", role: "attender", password: "121312" },
-  { id: "WbND9Oa4yPUuWXVyibb3", name: "Geeta", role: "attender", password: "198291" },
-  { id: "ZJQsev2aLqi2Ispr3j74", name: "Priyanka", role: "attender", password: "706321" },
-  { id: "a82GcDWY69r6k936b4GC", name: "Vaishali Golande", role: "attender", password: "121314" },
-  { id: "lrAgizMZzxqzUbJjHIBI", name: "Rakhi", role: "attender", password: "697984" },
-  { id: "o1FPWNvI7HO4O2ylSuZm", name: "Sreeja", role: "attender", password: "646080" },
-  { id: "pKfAHuc7UODJ8aOB1luFY", name: "Dipika", role: "attender", password: "121311" }
-];
+import { createSessionToken, setSessionCookie, clearSessionCookie, sanitizeString, getSession, hashAdminPassword, verifyAdminPassword, DEFAULT_ATTENDERS as FALLBACK_ATTENDERS } from '../lib/auth.js';
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {

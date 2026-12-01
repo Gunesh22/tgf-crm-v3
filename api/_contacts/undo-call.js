@@ -12,7 +12,7 @@ export default async function handler(req, res) {
 
   try {
     const rawContactId = sanitizeString(req.body?.contactId);
-    const rawAttenderId = sanitizeString(req.body?.attenderId);
+    let rawAttenderId = sanitizeString(req.body?.attenderId);
     const rawHistoryId = sanitizeString(req.body?.historyId);
 
     if (!rawContactId || !rawHistoryId) {
