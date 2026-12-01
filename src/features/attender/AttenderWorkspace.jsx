@@ -807,7 +807,7 @@ export default function AttenderView({
       attenderId: isDataEntry ? "" : effectiveAttenderId,
       attenderName: isDataEntry ? "" : effectiveAttenderName,
       Name: "", Phone: "", Mobile: "", Email: "",
-      City: "", State: "", Khoji: "No", Source: "", Tags: "",
+      City: "", State: "", Khoji: "", Source: "", Tags: "",
       "Called For": "",
       callType: "",
       callDirection: "",

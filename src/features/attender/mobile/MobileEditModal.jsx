@@ -86,10 +86,6 @@ export default function MobileEditModal({
     const rootOriginalSource = getContactLeadOrigin(row) || row?.original_source || row?.originalSource || row?.leadOrigin || row?.["Lead Origin"] || "";
     normalized.leadOrigin = rootOriginalSource;
 
-    if (row._isNew && !normalized.Khoji) {
-      normalized.Khoji = "No";
-    }
-
     const attState = findMatchingAttenderState(normalized.attenderStates, attenderId, attenderName);
     
     const rootCallbackDate = attState && attState.callbackDate !== undefined

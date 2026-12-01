@@ -141,9 +141,6 @@ export const EditModal = ({
     normalized.source = rootSource;
     normalized.currentSource = rootSource;
 
-    if (baseLead._isNew && !normalized.Khoji) {
-      normalized.Khoji = "No";
-    }
     if (!normalized.Tags && Array.isArray(baseLead.tags) && baseLead.tags.length > 0) {
       normalized.Tags = baseLead.tags.join(", ");
     }
