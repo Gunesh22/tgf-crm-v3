@@ -3,8 +3,8 @@
 // A. CALL EVENTS  — from contacts.history[] (callId = unit)
 // B. PIPELINE PEOPLE — from contacts.pipelineStage (contact = unit)
 // C. REGISTRATIONS — from registrations collection (registrationId = unit)
-import clientPromise from '../lib/mongodb.js';
-import { requireAuth, sanitizeString } from '../lib/auth.js';
+import clientPromise from '../_lib/mongodb.js';
+import { requireAuth, sanitizeString } from '../_lib/auth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {

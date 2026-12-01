@@ -1,9 +1,9 @@
 // api/_contacts/sync-ghl-tags.js
-import clientPromise, { ensureIndexes } from '../lib/mongodb.js';
+import clientPromise, { ensureIndexes } from '../_lib/mongodb.js';
 import { ObjectId } from 'mongodb';
-import { buildPhoneDuplicateFilter, extractLast10, normalizePhone } from '../lib/phoneNormalizer.js';
-import { requireAuth, sanitizeString } from '../lib/auth.js';
-import { setCorsHeaders, getGhlConfig } from '../lib/ghlConfig.js';
+import { buildPhoneDuplicateFilter, extractLast10, normalizePhone } from '../_lib/phoneNormalizer.js';
+import { requireAuth, sanitizeString } from '../_lib/auth.js';
+import { setCorsHeaders, getGhlConfig } from '../_lib/ghlConfig.js';
 
 export default async function handler(req, res) {
   setCorsHeaders(res);

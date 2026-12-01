@@ -1,7 +1,7 @@
 // api/_contacts/get-single.js
-import clientPromise, { ensureIndexes } from '../lib/mongodb.js';
+import clientPromise, { ensureIndexes } from '../_lib/mongodb.js';
 import { ObjectId } from 'mongodb';
-import { requireAuth, sanitizeString } from '../lib/auth.js';
+import { requireAuth, sanitizeString } from '../_lib/auth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {

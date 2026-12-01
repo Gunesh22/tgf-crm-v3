@@ -21,7 +21,7 @@ import { MongoClient, ObjectId } from 'mongodb';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { normalizeCalledForKey } from '../api/lib/calledForNormalizer.js';
+import { normalizeCalledForKey } from '../api/_lib/calledForNormalizer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

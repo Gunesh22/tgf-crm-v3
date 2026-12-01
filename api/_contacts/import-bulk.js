@@ -1,6 +1,6 @@
 // api/_contacts/import-bulk.js
-import clientPromise from '../lib/mongodb.js';
-import { requireAdmin } from '../lib/auth.js';
+import clientPromise from '../_lib/mongodb.js';
+import { requireAdmin } from '../_lib/auth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {

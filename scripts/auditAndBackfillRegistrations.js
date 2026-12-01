@@ -1,7 +1,7 @@
 // scripts/auditAndBackfillRegistrations.js
 import dotenv from 'dotenv';
 import { MongoClient } from 'mongodb';
-import { normalizeCalledForKey } from '../api/lib/calledForNormalizer.js';
+import { normalizeCalledForKey } from '../api/_lib/calledForNormalizer.js';
 
 dotenv.config({ path: '.env.local' });
 

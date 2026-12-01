@@ -1,8 +1,8 @@
 // api/_contacts/override-stage.js
-import clientPromise from '../lib/mongodb.js';
+import clientPromise from '../_lib/mongodb.js';
 import { ObjectId } from 'mongodb';
-import { PIPELINE_STAGES, STAGE_RANKS, getEffectiveStage } from '../lib/pipeline.js';
-import { requireAuth, sanitizeString, verifyAttenderAccess } from '../lib/auth.js';
+import { PIPELINE_STAGES, STAGE_RANKS, getEffectiveStage } from '../_lib/pipeline.js';
+import { requireAuth, sanitizeString, verifyAttenderAccess } from '../_lib/auth.js';
 
 const VALID_STAGES = new Set([
   PIPELINE_STAGES.NEW_LEAD,

@@ -1,6 +1,6 @@
 // api/_admin/settings.js
-import clientPromise from '../lib/mongodb.js';
-import { requireAuth, requireAdmin } from '../lib/auth.js';
+import clientPromise from '../_lib/mongodb.js';
+import { requireAuth, requireAdmin } from '../_lib/auth.js';
 
 const DEFAULT_CONNECTED_STATUSES = [
   "Info Given", "Info given", "Interested", "Previous Program Pending", "Reg.Done", "reminder", "Query", 

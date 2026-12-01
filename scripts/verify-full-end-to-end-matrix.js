@@ -1,6 +1,6 @@
 // scripts/verify-full-end-to-end-matrix.js
 // Deterministic End-to-End Test Matrix (Scenarios A - H)
-import clientPromise from '../api/lib/mongodb.js';
+import clientPromise from '../api/_lib/mongodb.js';
 import { executeLogCall } from '../api/_contacts/log-call.js';
 
 async function runMatrix() {

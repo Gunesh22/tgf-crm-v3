@@ -1,5 +1,5 @@
-import clientPromise, { ensureIndexes } from '../lib/mongodb.js';
-import { requireAuth, sanitizeString, verifyAttenderAccess, ID_ALIASES } from '../lib/auth.js';
+import clientPromise, { ensureIndexes } from '../_lib/mongodb.js';
+import { requireAuth, sanitizeString, verifyAttenderAccess, ID_ALIASES } from '../_lib/auth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {

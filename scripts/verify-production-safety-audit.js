@@ -1,6 +1,6 @@
 // scripts/verify-production-safety-audit.js
 // Final Production Safety Audit Script verifying 16 Empirical Invariants
-import clientPromise from '../api/lib/mongodb.js';
+import clientPromise from '../api/_lib/mongodb.js';
 import { executeLogCall } from '../api/_contacts/log-call.js';
 
 async function runProductionSafetyAudit() {

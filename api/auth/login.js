@@ -1,7 +1,7 @@
 // api/auth/login.js
 // Server-side authentication endpoint handling password verification and session cookie generation.
-import clientPromise from '../lib/mongodb.js';
-import { createSessionToken, setSessionCookie, clearSessionCookie, sanitizeString, getSession, hashAdminPassword, verifyAdminPassword, DEFAULT_ATTENDERS as FALLBACK_ATTENDERS } from '../lib/auth.js';
+import clientPromise from '../_lib/mongodb.js';
+import { createSessionToken, setSessionCookie, clearSessionCookie, sanitizeString, getSession, hashAdminPassword, verifyAdminPassword, DEFAULT_ATTENDERS as FALLBACK_ATTENDERS } from '../_lib/auth.js';
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {

@@ -11,8 +11,8 @@ import { MongoClient } from 'mongodb';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { normalizeCalledForKey } from '../api/lib/calledForNormalizer.js';
-import { isQualifyingProgramForOwnership } from '../api/lib/programOwners.js';
+import { normalizeCalledForKey } from '../api/_lib/calledForNormalizer.js';
+import { isQualifyingProgramForOwnership } from '../api/_lib/programOwners.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

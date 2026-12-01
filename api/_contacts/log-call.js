@@ -1,11 +1,11 @@
 // api/_contacts/log-call.js
 // V2 Architecture: QUERY/REMINDER never change pipelineStage.
 // Alumni evidence writes to programRelationships[]. leadOwner is separate from callAttender.
-import clientPromise from '../lib/mongodb.js';
+import clientPromise from '../_lib/mongodb.js';
 import { ObjectId } from 'mongodb';
-import { normalizeCalledForKey } from '../lib/calledForNormalizer.js';
-import { isUseProgramOwnersEnabled, resolveProgramOwnerForCall } from '../lib/programOwners.js';
-import { requireAuth, sanitizeString, verifyAttenderAccess } from '../lib/auth.js';
+import { normalizeCalledForKey } from '../_lib/calledForNormalizer.js';
+import { isUseProgramOwnersEnabled, resolveProgramOwnerForCall } from '../_lib/programOwners.js';
+import { requireAuth, sanitizeString, verifyAttenderAccess } from '../_lib/auth.js';
 import {
   UNCONNECTED_CALL_STATUSES,
   INVALID_NUMBER_STATUSES,
@@ -14,7 +14,7 @@ import {
   canTransitionServer,
   getEffectiveStageServer,
   evaluateStageServer
-} from '../lib/pipeline.js';
+} from '../_lib/pipeline.js';
 
 export { evaluateStageServer };
 

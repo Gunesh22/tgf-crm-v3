@@ -1,9 +1,9 @@
 // api/_admin/reassign.js
 // Explicit lead ownership transfer with full audit trail in ownerHistory[].
 // This is the ONLY way to change leadOwner — not via incoming calls.
-import clientPromise from '../lib/mongodb.js';
-import { requireAdmin, sanitizeString } from '../lib/auth.js';
-import { normalizeCalledForKey } from '../lib/calledForNormalizer.js';
+import clientPromise from '../_lib/mongodb.js';
+import { requireAdmin, sanitizeString } from '../_lib/auth.js';
+import { normalizeCalledForKey } from '../_lib/calledForNormalizer.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {

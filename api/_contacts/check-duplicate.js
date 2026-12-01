@@ -1,8 +1,8 @@
 // api/_contacts/check-duplicate.js
-import clientPromise, { ensureIndexes } from '../lib/mongodb.js';
-import { buildPhoneDuplicateFilter } from '../lib/phoneNormalizer.js';
-import { requireAuth, sanitizeString } from '../lib/auth.js';
-import { setCorsHeaders } from '../lib/ghlConfig.js';
+import clientPromise, { ensureIndexes } from '../_lib/mongodb.js';
+import { buildPhoneDuplicateFilter } from '../_lib/phoneNormalizer.js';
+import { requireAuth, sanitizeString } from '../_lib/auth.js';
+import { setCorsHeaders } from '../_lib/ghlConfig.js';
 
 export default async function handler(req, res) {
   setCorsHeaders(res);

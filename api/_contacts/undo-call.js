@@ -1,6 +1,6 @@
-import clientPromise from '../lib/mongodb.js';
+import clientPromise from '../_lib/mongodb.js';
 import { ObjectId } from 'mongodb';
-import { requireAuth, sanitizeString, isSameAttender } from '../lib/auth.js';
+import { requireAuth, sanitizeString, isSameAttender } from '../_lib/auth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {

@@ -13,7 +13,7 @@ import {
   PIPELINE_STAGES,
 } from '../src/utils/pipelineEngine.js';
 
-import { normalizeCalledForKey } from '../api/lib/calledForNormalizer.js';
+import { normalizeCalledForKey } from '../api/_lib/calledForNormalizer.js';
 
 let passed = 0;
 let failed = 0;

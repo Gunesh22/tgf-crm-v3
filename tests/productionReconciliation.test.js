@@ -2,7 +2,7 @@
 import assert from 'assert';
 import dotenv from 'dotenv';
 import { MongoClient } from 'mongodb';
-import { normalizeCalledForKey, isMeaningfulRemarkChange } from '../api/lib/calledForNormalizer.js';
+import { normalizeCalledForKey, isMeaningfulRemarkChange } from '../api/_lib/calledForNormalizer.js';
 
 dotenv.config({ path: '.env.local' });
 

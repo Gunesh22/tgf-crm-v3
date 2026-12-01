@@ -1,6 +1,6 @@
 // api/_admin/admin-auth.js
-import clientPromise from '../lib/mongodb.js';
-import { createSessionToken, setSessionCookie, requireAdmin, sanitizeString, hashAdminPassword as hashPassword, verifyAdminPassword as verifyPassword, getOrCreateAdminAuth } from '../lib/auth.js';
+import clientPromise from '../_lib/mongodb.js';
+import { createSessionToken, setSessionCookie, requireAdmin, sanitizeString, hashAdminPassword as hashPassword, verifyAdminPassword as verifyPassword, getOrCreateAdminAuth } from '../_lib/auth.js';
 
 export default async function handler(req, res) {
   try {

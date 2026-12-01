@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   isQualifyingProgramForOwnership,
   resolveProgramOwnerForCall,
-} from '../api/lib/programOwners.js';
+} from '../api/_lib/programOwners.js';
 import {
   resolveRegistrationAttribution,
   getCanonicalRegistrations,
