@@ -238,6 +238,7 @@ export async function executeLogCall(db, payload) {
   delete rootUpdates.attenderStates;
   delete rootUpdates.programStates;
   delete rootUpdates.programs;
+  delete rootUpdates.programOwners;
   delete rootUpdates.assignedTo;
   delete rootUpdates.leadOwner;          // ownership never changes via log-call
   delete rootUpdates.leadOwnerName;
