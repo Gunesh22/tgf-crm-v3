@@ -796,6 +796,9 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
       : '';
     const regKey = `${contactId}_${calledForKey}${groupSuffix}`;
     if (seenRegKeys.has(regKey)) return;
+    // Mark as seen before date/attribute filtering so Step 2 never re-synthesizes
+    // an authoritative `registrations` collection record using fallback contact fields.
+    seenRegKeys.add(regKey);
 
     const regDate = reg.registeredAt || reg.evidence?.timestamp || reg.timestamp || reg.createdAt || reg.date;
     if (!inDateRange(regDate)) return;
@@ -835,7 +838,6 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
       ? String(reg.name).trim()
       : getContactName(contact, reg);
 
-    seenRegKeys.add(regKey);
     if (reg.isGroupMember && resolvedMemberName) {
       seenGroupMemberNames.add(`${contactId}_${calledForKey}_${resolvedMemberName.toLowerCase()}`);
     }
@@ -909,7 +911,7 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
       c.programRelationships.forEach(rel => {
         if (!rel) return;
         const relProg = typeof rel === 'string' ? rel : (rel.program || rel.calledFor || rel.calledForKey || rel['Called For'] || '');
-        const relStatus = typeof rel === 'string' ? 'Registered' : (rel.status || (rel.pipelineStage !== 'Existing Alumni' ? rel.pipelineStage : '') || '');
+        const relStatus = typeof rel === 'string' ? 'Registered' : (rel.status || '');
         if (relProg && isStatusRegDone(relStatus) && !isRawIdString(relProg)) {
           const k = String(relProg).trim().toLowerCase().replace(/[\s_-]+/g, '');
           if (k) {
@@ -957,10 +959,17 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
       });
     }
 
+    // Only fall back to root Called For if no program-level registration was found in
+    // programRelationships, history[], or attenderStates (prevents mixing old Reg.Done
+    // status with a newer non-registered program's Called For / lastCalledAt).
     const rootCalledFor = String(c.calledFor || c.programName || c['Called For'] || '').trim();
-    if (rootCalledFor && !isRawIdString(rootCalledFor)) {
+    if (programMap.size === 0 && rootCalledFor && !isRawIdString(rootCalledFor)) {
       const k = rootCalledFor.toLowerCase().replace(/[\s_-]+/g, '');
-      if (k && (!programMap.has(k) && (programMap.size === 0 || isStatusRegDone(c.status || c.pipelineStage)))) {
+      const hasNonRegHistoryForRoot = Array.isArray(c.history) && c.history.some(h => {
+        const hk = String(h?.calledFor || h?.programName || h?.calledForKey || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+        return hk === k && !isStatusRegDone(h?.status || h?.callStatus || h?.purposeOutcome);
+      });
+      if (k && !hasNonRegHistoryForRoot) {
         programMap.set(k, {
           rawCalledFor: rootCalledFor,
           date: c.registeredAt || c.lastCalledAt || c.createdAt || c.updatedAt

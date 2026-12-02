@@ -1,5 +1,7 @@
+import { ObjectId } from 'mongodb';
 import clientPromise, { ensureIndexes } from '../_lib/mongodb.js';
 import { requireAuth, sanitizeString, verifyAttenderAccess, ID_ALIASES } from '../_lib/auth.js';
+import { normalizeContactFields } from '../_lib/queryHelpers.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -31,23 +33,20 @@ export default async function handler(req, res) {
     const attenderId = rawAttenderId;
     const attenderName = rawAttenderName;
 
-    const ID_NAME_MAP = {
-      'ZJQsev2aLqi2ispr3j74': 'Priyanka',
-      '9VZZnV00X63PzUSaGTgq': 'Manisha',
-      'WbND9Oa4yPUuWXVyibb3': 'Geeta',
-      'lrAgizMZzxqzUbJjHIBI': 'Rakhi',
-      'IrAgizMZzxqzUbJjHIBI': 'Rakhi',
-      'priyanka': 'Priyanka',
-      'manisha': 'Manisha',
-      'geeta': 'Geeta',
-      'rakhi': 'Rakhi'
-    };
-
     const cleanInput = (attenderId || '').trim();
     const resolvedId = ID_ALIASES[cleanInput.toLowerCase()] || cleanInput;
-    const resolvedName = (attenderName && typeof attenderName === 'string' && attenderName.trim() && attenderName !== 'undefined')
+    let resolvedName = (attenderName && typeof attenderName === 'string' && attenderName.trim() && attenderName !== 'undefined')
       ? attenderName.trim()
-      : (ID_NAME_MAP[cleanInput.toLowerCase()] || ID_NAME_MAP[resolvedId] || cleanInput);
+      : '';
+    if (!resolvedName) {
+      const idClauses = [{ id: resolvedId }, { id: cleanInput }, { name: cleanInput }];
+      if (ObjectId.isValid(resolvedId)) idClauses.push({ _id: new ObjectId(resolvedId) });
+      const attenderDoc = await db.collection('attenders').findOne(
+        { $or: idClauses },
+        { projection: { name: 1 } }
+      );
+      resolvedName = attenderDoc?.name || cleanInput;
+    }
     const attenderLabel = `${resolvedName} (${resolvedId})`;
     console.log(`[ATTENDER API REQ] /api/contacts/get-assigned | Attender: "${attenderLabel}" | Purpose: "${purpose}" | Device: "${device}"`);
 
@@ -94,35 +93,17 @@ export default async function handler(req, res) {
         }
       }
 
-      const idStr = c._id.toString();
-      const phoneVal = c.Phone || c.phone || c.Mobile || c.mobile || '';
-      const nameVal = c.Name || c.name || '';
-      
+      const base = normalizeContactFields(c);
       return {
-        ...c,
-        id: idStr,
-        contactId: idStr,
-        _id: idStr,
-        Name: nameVal,
-        name: nameVal,
-        Phone: phoneVal,
-        phone: phoneVal,
-        Mobile: c.Mobile || c.mobile || phoneVal,
-        mobile: c.Mobile || c.mobile || phoneVal,
-        City: c.City || c.city || '',
-        State: c.State || c.state || '',
-        Khoji: c.Khoji || c.khoji || '',
-        calledFor: c.calledFor || c['Called For'] || c.called_for || '',
-        leadOrigin: c.leadOrigin || c.original_source || c.originalSource || c['Lead Origin'] || '',
-        source: c.source || c.Source || c.Sourse || c.sourse || '',
-        Source: c.Source || c.source || c.Sourse || c.sourse || '',
+        ...base,
+        Mobile: c.Mobile || c.mobile || base.Phone,
+        mobile: c.Mobile || c.mobile || base.Phone,
         status: attState.status !== undefined ? attState.status : (c.status === 'Pending' ? '' : (c.status || '')),
         remark: attState.remark !== undefined ? attState.remark : (c.remark || ''),
         callbackDate: attState.callbackDate !== undefined ? attState.callbackDate : (c.callbackDate || null),
         callbackTime: attState.callbackTime !== undefined ? attState.callbackTime : (c.callbackTime || null),
         callbackStatus: attState.callbackStatus !== undefined ? attState.callbackStatus : (c.callbackStatus || (c.callbackDate ? 'pending' : null)),
         lastCalledAt: attState.lastCalledAt || c.lastCalledAt || null,
-        history: Array.isArray(c.history) ? c.history : []
       };
     });
 

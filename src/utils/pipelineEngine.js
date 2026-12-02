@@ -51,65 +51,85 @@ export const INVALID_NUMBER_STATUSES = [
 
 import { defaultStages, buildDefaultEdges } from "./defaultWorkflow.js";
 
-/**
- * Resolves the next pipeline stage using the graph-driven workflow engine (from D:\mvp pipeline code).
- * Reads custom saved program workflows from localStorage (if in browser) or falls back to default edges.
- */
-export function resolveGraphTransition(currentStage, outcome, program = null) {
-  if (!outcome) return null;
-  const outcomeNorm = String(outcome).trim().toLowerCase();
-  
-  let edges = null;
-  let rawNodes = null;
-  let stages = defaultStages;
+let _wfCacheKey = null;
+let _wfCacheResult = null;
+let _defaultEdgesCache = null;
 
-  // 1. Primary Source of Truth: Database cached settings (MongoDB -> App)
+function getWorkflowGraph(program = null, explicitWorkflow = null) {
+  if (explicitWorkflow && typeof explicitWorkflow === "object") {
+    const edges = Array.isArray(explicitWorkflow.edges) && explicitWorkflow.edges.length > 0
+      ? explicitWorkflow.edges : null;
+    const rawNodes = Array.isArray(explicitWorkflow.nodes) && explicitWorkflow.nodes.length > 0
+      ? explicitWorkflow.nodes : null;
+    const stages = rawNodes ? rawNodes.map(n => n.data?.label || n.label) : defaultStages;
+    if (edges) return { edges, rawNodes, stages };
+  }
+
   if (typeof window !== "undefined" && window.localStorage) {
-    try {
-      const cachedSettings = window.localStorage.getItem("crm_settings_options_cache") || window.localStorage.getItem("crm_call_center_options");
-      if (cachedSettings) {
-        const parsedSettings = JSON.parse(cachedSettings);
+    const rawSettings = window.localStorage.getItem("crm_settings_options_cache") ||
+                        window.localStorage.getItem("crm_call_center_options") || "";
+    const rawWf = window.localStorage.getItem("workflow-global") ||
+                  (program ? window.localStorage.getItem(`workflow-${program}`) : "") || "";
+    const cacheKey = `${program || ""}|${rawSettings}|${rawWf}`;
+    if (_wfCacheKey === cacheKey && _wfCacheResult) {
+      return _wfCacheResult;
+    }
+
+    let edges = null;
+    let rawNodes = null;
+    let stages = defaultStages;
+
+    if (rawSettings) {
+      try {
+        const parsedSettings = JSON.parse(rawSettings);
         const wf = parsedSettings?.pipelineWorkflow;
         if (wf) {
           const parsedWf = typeof wf === "string" ? JSON.parse(wf) : wf;
-          if (Array.isArray(parsedWf.edges) && parsedWf.edges.length > 0) {
-            edges = parsedWf.edges;
-          }
+          if (Array.isArray(parsedWf.edges) && parsedWf.edges.length > 0) edges = parsedWf.edges;
           if (Array.isArray(parsedWf.nodes) && parsedWf.nodes.length > 0) {
             rawNodes = parsedWf.nodes;
             stages = parsedWf.nodes.map(n => n.data?.label || n.label);
           }
         }
+      } catch {
+        // Fallback cleanly
       }
-    } catch {
-      // Fallback cleanly
     }
 
-    // 2. Secondary: localStorage cache fallback
-    if (!edges) {
+    if (!edges && rawWf) {
       try {
-        const saved = window.localStorage.getItem("workflow-global") ||
-                      (program ? window.localStorage.getItem(`workflow-${program}`) : null);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed.edges) && parsed.edges.length > 0) {
-            edges = parsed.edges;
-          }
-          if (Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
-            rawNodes = parsed.nodes;
-            stages = parsed.nodes.map(n => n.data?.label || n.label);
-          }
+        const parsed = JSON.parse(rawWf);
+        if (Array.isArray(parsed.edges) && parsed.edges.length > 0) edges = parsed.edges;
+        if (Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
+          rawNodes = parsed.nodes;
+          stages = parsed.nodes.map(n => n.data?.label || n.label);
         }
       } catch {
         // Fallback cleanly to default
       }
     }
+
+    if (!edges) {
+      if (!_defaultEdgesCache) _defaultEdgesCache = buildDefaultEdges();
+      edges = _defaultEdgesCache;
+    }
+
+    _wfCacheKey = cacheKey;
+    _wfCacheResult = { edges, rawNodes, stages };
+    return _wfCacheResult;
   }
 
-  // 3. Final Fallback: Hardcoded canonical default
-  if (!edges) {
-    edges = buildDefaultEdges();
-  }
+  if (!_defaultEdgesCache) _defaultEdgesCache = buildDefaultEdges();
+  return { edges: _defaultEdgesCache, rawNodes: null, stages: defaultStages };
+}
+
+/**
+ * Resolves the next pipeline stage using the graph-driven workflow engine.
+ */
+export function resolveGraphTransition(currentStage, outcome, program = null, explicitWorkflow = null) {
+  if (!outcome) return null;
+  const outcomeNorm = String(outcome).trim().toLowerCase();
+  const { edges, rawNodes, stages } = getWorkflowGraph(program, explicitWorkflow);
 
   const normCurrent = normalizeStageStr(currentStage);
 

@@ -1,4 +1,4 @@
-import { setCorsHeaders, getGhlConfig } from './lib/ghlConfig.js';
+import { setCorsHeaders, getGhlConfig } from './_lib/ghlConfig.js';
 
 export default async function handler(req, res) {
   setCorsHeaders(res);

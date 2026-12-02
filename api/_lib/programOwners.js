@@ -173,12 +173,26 @@ export async function upsertRegistrationsForCall(db, {
     }
 
     // Sync removals if user edited/removed previously saved group members
-    await db.collection('registrations').deleteMany({
+    const gmDeleteFilter = {
       contactId: contactStrId,
       calledForKey: regCalledForKey,
       isGroupMember: true,
       ...(savedMemberRegIds.length > 0 ? { registrationId: { $nin: savedMemberRegIds } } : {}),
-    });
+    };
+    const gmToDelete = await db.collection('registrations')
+      .find(gmDeleteFilter, { projection: { _id: 1, registrationId: 1 } })
+      .toArray();
+    if (gmToDelete.length > 0) {
+      await db.collection('sync_tombstones').insertMany(
+        gmToDelete.map(r => ({
+          collection: 'registrations',
+          targetId: r._id ? r._id.toString() : null,
+          registrationId: r.registrationId || null,
+          deletedAt: nowIso,
+        }))
+      ).catch(() => {});
+    }
+    await db.collection('registrations').deleteMany(gmDeleteFilter);
   }
 
   return { primaryRegId, groupCount: 1 + (cleanMembers ? cleanMembers.length : 0) };

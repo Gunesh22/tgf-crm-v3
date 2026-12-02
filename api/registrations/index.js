@@ -1,6 +1,7 @@
 // api/registrations/index.js
 import clientPromise from '../_lib/mongodb.js';
 import { requireAuth, sanitizeString } from '../_lib/auth.js';
+import { buildMonthOrClauses, appendOrClause } from '../_lib/queryHelpers.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -12,9 +13,11 @@ export default async function handler(req, res) {
 
   try {
     const rawMonth = sanitizeString(req.query?.month);
+    const rawUpdatedAfter = sanitizeString(req.query?.updatedAfter);
     const limit = req.query?.limit || 5000;
 
     const month = rawMonth;
+    const serverSyncTime = new Date().toISOString();
 
     const client = await clientPromise;
     const db = client.db('tgf_crm');
@@ -22,32 +25,40 @@ export default async function handler(req, res) {
     const queryFilter = {};
 
     if (month && month !== 'ALL') {
-      const [y, m] = month.split('-').map(v => parseInt(v, 10));
-      if (y && m) {
-        const startD = new Date(Date.UTC(y, m - 1, 1, 0, 0, 0));
-        const endD = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
-        queryFilter.$or = [
-          { monthKey: month },
-          { registeredAt: { $gte: startD, $lte: endD } },
-          { 'evidence.timestamp': { $gte: startD, $lte: endD } },
-          { createdAt: { $gte: startD, $lte: endD } },
-          { 'evidence.timestamp': { $gte: `${month}-01`, $lte: `${month}-31T23:59:59.999Z` } },
-          { createdAt: { $gte: `${month}-01`, $lte: `${month}-31T23:59:59.999Z` } },
-          { registeredAt: { $regex: `^${month}` } },
-          { 'evidence.timestamp': { $regex: `^${month}` } },
-          { createdAt: { $regex: `^${month}` } }
-        ];
-      } else {
-        queryFilter.$or = [
-          { monthKey: month },
-          { registeredAt: { $regex: `^${month}` } },
-          { 'evidence.timestamp': { $regex: `^${month}` } },
-          { createdAt: { $regex: `^${month}` } }
-        ];
-      }
+      const monthOr = buildMonthOrClauses(
+        month,
+        ['registeredAt', 'evidence.timestamp', 'createdAt'],
+        { includeMonthKey: true, includeIsoRange: true }
+      );
+      appendOrClause(queryFilter, monthOr);
     }
 
     const limitNum = Math.min(15000, Math.max(1, parseInt(limit, 10)));
+
+    let deletedIds = [];
+    if (rawUpdatedAfter) {
+      const sinceDate = new Date(rawUpdatedAfter);
+      if (!isNaN(sinceDate.getTime())) {
+        const sinceIso = sinceDate.toISOString();
+        const deltaOr = [
+          { updatedAt: { $gt: sinceIso } },
+          { updatedAt: { $gt: sinceDate } }
+        ];
+        if (queryFilter.$or) {
+          queryFilter.$and = [{ $or: queryFilter.$or }, { $or: deltaOr }];
+          delete queryFilter.$or;
+        } else {
+          queryFilter.$or = deltaOr;
+        }
+
+        const tombstones = await db.collection('sync_tombstones')
+          .find({ collection: 'registrations', deletedAt: { $gt: sinceIso } })
+          .toArray();
+        deletedIds = tombstones
+          .flatMap(t => [t.targetId, t.registrationId])
+          .filter(Boolean);
+      }
+    }
 
     const registrations = await db.collection('registrations')
       .find(queryFilter)
@@ -58,6 +69,8 @@ export default async function handler(req, res) {
     return res.status(200).json({
       success: true,
       data: registrations,
+      deletedIds,
+      syncedAt: serverSyncTime,
       total: registrations.length
     });
   } catch (error) {

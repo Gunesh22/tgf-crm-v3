@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import {
   subscribeToCallLogs, getAssignedContacts, safeSetLocalStorage,
-  assignContactsToAttender, normalizePhone, getActiveTags,
+  assignContactsToAttender, normalizePhone,
   INCOMING_PROGRAM_ID, INCOMING_PROGRAM_NAME, ensureIncomingProgram,
   OUTGOING_PROGRAM_ID, OUTGOING_PROGRAM_NAME, ensureOutgoingProgram,
   globalSearchContacts, searchAttenderContacts, claimContact, removeAttenderFromContact, claimCRMContact,
@@ -735,17 +735,9 @@ export default function AttenderView({
 
 
   const loadPrograms = async () => {
-    // Ensure the default programs always exist in Firestore
     await ensureIncomingProgram();
     await ensureOutgoingProgram();
-    const tags = await getActiveTags();
-    // Convert active tags to object structure for compatibility
-    const list = tags.map(tag => ({
-      id: tag,
-      name: tag,
-      subPrograms: []
-    }));
-    setPrograms(list);
+    setPrograms([]);
   };
 
   const handleGetNumbers = async () => {

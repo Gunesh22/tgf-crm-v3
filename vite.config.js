@@ -14,10 +14,6 @@ function vercelApiPlugin() {
       server.middlewares.use(async (req, res, next) => {
         if (!req.url || !req.url.startsWith('/api/')) return next();
 
-        // Dynamically load env vars per request in dev mode so process.env is always up to date
-        dotenv.config({ path: path.resolve(process.cwd(), '.env'), override: true });
-        dotenv.config({ path: path.resolve(process.cwd(), '.env.local'), override: true });
-
         // Helper to parse body for POST/PUT/PATCH requests
         if (['POST', 'PUT', 'PATCH'].includes(req.method) && !req.body) {
           await new Promise((resolve) => {

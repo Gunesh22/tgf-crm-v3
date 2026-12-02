@@ -1,5 +1,6 @@
 import clientPromise from '../_lib/mongodb.js';
 import { requireAuth, sanitizeString, isSameAttender, verifyAttenderAccess } from '../_lib/auth.js';
+import { buildMonthOrClauses, appendOrClause, normalizeContactFields } from '../_lib/queryHelpers.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -14,8 +15,11 @@ export default async function handler(req, res) {
     const search = sanitizeString(req.query?.search);
     const status = sanitizeString(req.query?.status);
     const month = sanitizeString(req.query?.month);
+    const rawUpdatedAfter = sanitizeString(req.query?.updatedAfter);
     const page = req.query?.page || 1;
     const limit = req.query?.limit || 10000;
+
+    const serverSyncTime = new Date().toISOString();
 
     const client = await clientPromise;
     const db = client.db('tgf_crm');
@@ -42,41 +46,12 @@ export default async function handler(req, res) {
     }
 
     if (month && month !== 'ALL') {
-      const monthRegex = new RegExp(`^${month}`);
-      const [y, m] = month.split('-').map(v => parseInt(v, 10));
-      if (y && m) {
-        const startD = new Date(Date.UTC(y, m - 1, 1, 0, 0, 0));
-        const endD = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
-        const isoStart = startD.toISOString();
-        const isoEnd = endD.toISOString();
-        queryFilter.$or = [
-          { monthKey: month },
-          { registeredAt: { $gte: startD, $lte: endD } },
-          { registeredAt: monthRegex },
-          { createdAt: { $gte: startD, $lte: endD } },
-          { createdAt: monthRegex },
-          { lastCalledAt: { $gte: startD, $lte: endD } },
-          { lastCalledAt: monthRegex },
-          { updatedAt: { $gte: startD, $lte: endD } },
-          { updatedAt: monthRegex },
-          { 'history.timestamp': monthRegex },
-          { 'history.timestamp': { $gte: isoStart, $lte: isoEnd } },
-          { 'history.timestamp': { $gte: startD, $lte: endD } },
-          { 'history.date': monthRegex },
-          { 'history.createdAt': monthRegex }
-        ];
-      } else {
-        queryFilter.$or = [
-          { monthKey: month },
-          { registeredAt: monthRegex },
-          { createdAt: monthRegex },
-          { lastCalledAt: monthRegex },
-          { updatedAt: monthRegex },
-          { 'history.timestamp': monthRegex },
-          { 'history.date': monthRegex },
-          { 'history.createdAt': monthRegex }
-        ];
-      }
+      const monthOr = buildMonthOrClauses(
+        month,
+        ['registeredAt', 'createdAt', 'lastCalledAt', 'updatedAt', 'history.timestamp', 'history.date', 'history.createdAt'],
+        { includeMonthKey: true, includeIsoRange: true }
+      );
+      appendOrClause(queryFilter, monthOr);
     }
 
     if (status && attenderId) {
@@ -124,6 +99,25 @@ export default async function handler(req, res) {
       }
     }
 
+    if (rawUpdatedAfter) {
+      const sinceDate = new Date(rawUpdatedAfter);
+      if (!isNaN(sinceDate.getTime())) {
+        const sinceIso = sinceDate.toISOString();
+        const deltaOr = [
+          { updatedAt: { $gt: sinceIso } },
+          { updatedAt: { $gt: sinceDate } }
+        ];
+        if (queryFilter.$and) {
+          queryFilter.$and.push({ $or: deltaOr });
+        } else if (queryFilter.$or) {
+          queryFilter.$and = [{ $or: queryFilter.$or }, { $or: deltaOr }];
+          delete queryFilter.$or;
+        } else {
+          queryFilter.$or = deltaOr;
+        }
+      }
+    }
+
     // Pagination calculations
     const pageNum = Math.max(1, parseInt(page, 10));
     const limitNum = Math.min(15000, Math.max(1, parseInt(limit, 10)));
@@ -150,31 +144,12 @@ export default async function handler(req, res) {
 
     const totalPages = Math.ceil(totalCount / limitNum);
 
-    const trimmedContacts = contacts.map(c => {
-      const idStr = c._id ? c._id.toString() : (c.id || '');
-      return {
-        ...c,
-        id: c.id || idStr,
-        contactId: c.contactId || idStr,
-        _id: idStr,
-        Name: c.Name || c.name || '',
-        name: c.Name || c.name || '',
-        Phone: c.Phone || c.phone || c.Mobile || c.mobile || '',
-        phone: c.Phone || c.phone || c.Mobile || c.mobile || '',
-        City: c.City || c.city || '',
-        State: c.State || c.state || '',
-        Khoji: c.Khoji || c.khoji || '',
-        calledFor: c.calledFor || c['Called For'] || c.called_for || '',
-        leadOrigin: c.leadOrigin || c.original_source || c.originalSource || c['Lead Origin'] || '',
-        source: c.source || c.Source || c.Sourse || c.sourse || '',
-        Source: c.Source || c.source || c.Sourse || c.sourse || '',
-        history: Array.isArray(c.history) ? c.history : []
-      };
-    });
+    const trimmedContacts = contacts.map(normalizeContactFields);
 
     return res.status(200).json({
       success: true,
       data: trimmedContacts,
+      syncedAt: serverSyncTime,
       pagination: {
         totalRecords: totalCount,
         currentPage: pageNum,

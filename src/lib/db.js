@@ -608,83 +608,141 @@ export const subscribeToCallLogs = (attenderId, nameOrCb, cbOrErr, optionalErr) 
   };
 };
 
-export const subscribeToAllCallLogs = (programId, month, callback, forceRefresh = false, includeHistory = true) => {
-  let isSubscribed = true;
-  const cacheKey = `all_call_logs_v3_${programId || 'all'}_${month || 'all'}`;
+/**
+ * Shared IndexedDB master-store delta sync helper.
+ * Stores one canonical list keyed by document ID + `syncedAt` timestamp,
+ * fetching only records updated after `syncedAt` on subsequent loads.
+ */
+async function syncMasterCollection({
+  cacheKey,
+  buildUrl,
+  getId,
+  forceRefresh = false,
+  isActive,
+  onUpdate,
+  onError,
+}) {
+  let cachedItems = [];
+  let syncedAt = null;
+  let hasCached = false;
 
-  // 1. Read full, non-truncated cache directly from IndexedDB
   if (!forceRefresh) {
-    idbGet(cacheKey).then(cachedData => {
-      if (isSubscribed && Array.isArray(cachedData) && cachedData.length > 0) {
-        callback(cachedData, false);
+    try {
+      const cached = await idbGet(cacheKey);
+      if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+        cachedItems = cached.items;
+        syncedAt = cached.syncedAt || null;
+        hasCached = true;
+        if (isActive()) onUpdate(cachedItems, false);
       }
-    }).catch(() => {});
+    } catch {
+      // Ignore IndexedDB read failure and fall back to full network sync
+    }
   }
 
-  const fetchAll = async () => {
-    if (!isSubscribed) return;
-    if (typeof document !== "undefined" && document.hidden) return;
-    try {
-      const monthParam = (!month || month === 'ALL') ? '' : month;
-      const historyParam = includeHistory ? '&includeHistory=true' : '';
-      const res = await fetchAPI(`/api/contacts/search?${monthParam ? `month=${monthParam}&` : ''}limit=10000${historyParam}`);
-      if (isSubscribed && res.data) {
-        idbSet(cacheKey, res.data).catch(() => {});
-        callback(res.data, true);
-      }
-    } catch (e) {
-      if (!e?.message?.includes("Unauthorized") && !e?.message?.includes("401")) {
-        console.error("[subscribeToAllCallLogs polling error]", e);
+  if (!isActive()) return;
+
+  try {
+    const useDelta = !forceRefresh && cachedItems.length > 0 && Boolean(syncedAt);
+    const url = buildUrl(useDelta ? syncedAt : null, 1);
+    const res = await fetchAPI(url);
+    if (!isActive()) return;
+
+    let incoming = Array.isArray(res?.data) ? res.data : [];
+    const deletedSet = new Set(Array.isArray(res?.deletedIds) ? res.deletedIds.map(String) : []);
+    const nextSyncedAt = res?.syncedAt || new Date().toISOString();
+
+    if (!useDelta && res?.pagination?.hasNextPage && res?.pagination?.totalPages > 1) {
+      for (let p = 2; p <= res.pagination.totalPages; p++) {
+        if (!isActive()) return;
+        const pageRes = await fetchAPI(buildUrl(null, p));
+        if (Array.isArray(pageRes?.data) && pageRes.data.length > 0) {
+          incoming = incoming.concat(pageRes.data);
+        } else {
+          break;
+        }
       }
     }
-  };
-  
-  fetchAll();
-  
+
+    let merged;
+    if (useDelta) {
+      const byId = new Map();
+      for (const item of cachedItems) {
+        const key = getId(item);
+        if (key && !deletedSet.has(key)) byId.set(key, item);
+      }
+      for (const item of incoming) {
+        const key = getId(item);
+        if (key && !deletedSet.has(key)) byId.set(key, item);
+      }
+      merged = Array.from(byId.values()).sort((a, b) => {
+        const ta = a.updatedAt ? Date.parse(a.updatedAt) : 0;
+        const tb = b.updatedAt ? Date.parse(b.updatedAt) : 0;
+        return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+      });
+    } else {
+      merged = incoming;
+    }
+
+    idbSet(cacheKey, { items: merged, syncedAt: nextSyncedAt }).catch(() => {});
+    onUpdate(merged, true);
+  } catch (e) {
+    if (onError) onError(e, hasCached);
+  }
+}
+
+export const subscribeToAllCallLogs = (programId, month, callback, forceRefresh = false, includeHistory = true) => {
+  let isSubscribed = true;
+  const cacheKey = `all_call_logs_master_v1`;
+  const historyParam = includeHistory ? '&includeHistory=true' : '';
+
+  syncMasterCollection({
+    cacheKey,
+    buildUrl: (updatedAfter, page = 1) =>
+      updatedAfter
+        ? `/api/contacts/search?updatedAfter=${encodeURIComponent(updatedAfter)}&page=${page}&limit=15000${historyParam}`
+        : `/api/contacts/search?page=${page}&limit=15000${historyParam}`,
+    getId: (c) => String(c._id || c.id || c.contactId || ''),
+    forceRefresh,
+    isActive: () => isSubscribed,
+    onUpdate: (data, isServerFresh) => callback(data, isServerFresh),
+    onError: (e) => {
+      if (!e?.message?.includes("Unauthorized") && !e?.message?.includes("401")) {
+        console.error("[subscribeToAllCallLogs delta sync error]", e);
+      }
+    },
+  });
+
   return () => {
     isSubscribed = false;
   };
 };
 
-export const subscribeToRegistrations = (programId, month, callback) => {
+export const subscribeToRegistrations = (programId, month, callback, forceRefresh = false) => {
   let isSubscribed = true;
   if (typeof month === 'function') {
+    forceRefresh = Boolean(callback);
     callback = month;
-    month = 'ALL';
   }
-  const targetMonth = month || 'ALL';
-  const cacheKey = `registrations_cache_v3_${programId || 'all'}_${targetMonth}`;
+  const cacheKey = `registrations_master_v1`;
 
-  // 1. Read full cache from IndexedDB
-  idbGet(cacheKey).then(cachedData => {
-    if (isSubscribed && Array.isArray(cachedData) && cachedData.length > 0) {
-      callback(cachedData);
-    }
-  }).catch(() => {});
-
-  const fetchRegs = async () => {
-    if (!isSubscribed) return;
-    if (typeof document !== 'undefined' && document.hidden) return;
-    try {
-      const monthParam = (!targetMonth || targetMonth === 'ALL') ? '' : targetMonth;
-      const res = await fetchAPI(`/api/registrations${monthParam ? `?month=${monthParam}` : ''}`);
-      if (isSubscribed) {
-        if (res?.data) {
-          idbSet(cacheKey, res.data).catch(() => {});
-          callback(res.data);
-        } else {
-          callback([]);
-        }
-      }
-    } catch (e) {
-      if (isSubscribed) callback([]);
+  syncMasterCollection({
+    cacheKey,
+    buildUrl: (updatedAfter) =>
+      updatedAfter
+        ? `/api/registrations?updatedAfter=${encodeURIComponent(updatedAfter)}&limit=15000`
+        : `/api/registrations?limit=15000`,
+    getId: (r) => String(r._id || r.id || r.registrationId || ''),
+    forceRefresh,
+    isActive: () => isSubscribed,
+    onUpdate: (data) => callback(data),
+    onError: (e, hasCached) => {
+      if (isSubscribed && !hasCached) callback([]);
       if (!e?.message?.includes("Unauthorized") && !e?.message?.includes("401")) {
-        console.error("[subscribeToRegistrations polling error]", e);
+        console.error("[subscribeToRegistrations delta sync error]", e);
       }
-    }
-  };
-
-  fetchRegs();
+    },
+  });
 
   return () => {
     isSubscribed = false;
@@ -798,7 +856,6 @@ export const setAdminPassword = async (newPassword, currentPassword) => {
 export const generateRandomPassword = () => {
   return Math.floor(100000 + Math.random() * 900000).toString();
 };
-export const runAutoLockAndPurgeCheck = async () => {};
 
 export const findMatchingAttenderState = (attenderStates, attenderId, attenderName) => {
   if (!attenderStates || typeof attenderStates !== "object") return null;

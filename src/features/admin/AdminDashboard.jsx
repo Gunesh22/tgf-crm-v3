@@ -1,24 +1,25 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import { toast } from "react-hot-toast";
 import { Settings, ArrowLeft, ChevronRight, Loader, RefreshCw, Database } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { getPrograms, getAttenders, getSettingsOptions, subscribeToAllCallLogs, subscribeToRegistrations, getRegistrationMonths, runAutoLockAndPurgeCheck } from "../../lib/db";
+import { getPrograms, getAttenders, getSettingsOptions, subscribeToAllCallLogs, subscribeToRegistrations, getRegistrationMonths } from "../../lib/db";
 import { updateDynamicOptions } from "../attender/utils";
-import ImportContacts from "./ImportContacts";
 import { TAB_ITEMS } from "./utils.jsx";
-import DashboardTab from "./components/DashboardTab";
-import MonthlyReportTab from "./components/MonthlyReportTab";
-import ProgramsTab from "./components/ProgramsTab";
-import AttendersTab from "./components/AttendersTab";
-import DataEntryTab from "./components/DataEntryTab";
-import AbhivyaktiTab from "./components/AbhivyaktiTab";
-import SettingsTab from "./components/SettingsTab";
-import AllAttendersSheetTab from "./components/AllAttendersSheetTab";
-import PipelineCallsTab from "./components/PipelineCallsTab";
-import FunnelReportsTab from "./components/FunnelReportsTab";
-import CallIntelligenceTab from "./components/CallIntelligenceTab";
 import LottieAnimation from "../../components/ui/LottieAnimation";
 import dataResearchAnimation from "../../assets/data_research_analysis.json";
+
+const ImportContacts = lazy(() => import("./ImportContacts"));
+const DashboardTab = lazy(() => import("./components/DashboardTab"));
+const MonthlyReportTab = lazy(() => import("./components/MonthlyReportTab"));
+const ProgramsTab = lazy(() => import("./components/ProgramsTab"));
+const AttendersTab = lazy(() => import("./components/AttendersTab"));
+const DataEntryTab = lazy(() => import("./components/DataEntryTab"));
+const AbhivyaktiTab = lazy(() => import("./components/AbhivyaktiTab"));
+const SettingsTab = lazy(() => import("./components/SettingsTab"));
+const AllAttendersSheetTab = lazy(() => import("./components/AllAttendersSheetTab"));
+const PipelineCallsTab = lazy(() => import("./components/PipelineCallsTab"));
+const FunnelReportsTab = lazy(() => import("./components/FunnelReportsTab"));
+const CallIntelligenceTab = lazy(() => import("./components/CallIntelligenceTab"));
 
 export default function AdminPanel({ onExit, onAttendersChange }) {
   const { user } = useAuth();
@@ -71,11 +72,11 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
 
-  // Hoisted subscription to all call logs
+  // Hoisted subscription to all call logs (master IndexedDB store + delta sync)
   useEffect(() => {
-    if (!isAdmin || !selectedMonth) return;
+    if (!isAdmin) return;
     setCallLogsLoading(true);
-    const unsubLogs = subscribeToAllCallLogs("ALL", selectedMonth, (logs, isServerFresh) => {
+    const unsubLogs = subscribeToAllCallLogs("ALL", "ALL", (logs, isServerFresh) => {
       setCallLogs(logs);
       if (isServerFresh || Array.isArray(logs)) {
         setCallLogsLoading(false);
@@ -84,7 +85,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
     return () => {
       if (unsubLogs) unsubLogs();
     };
-  }, [isAdmin, selectedMonth, refreshTrigger]);
+  }, [isAdmin, refreshTrigger]);
 
   // Hoisted month loading logic
   useEffect(() => {
@@ -108,18 +109,77 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
     loadMonths();
   }, [isAdmin]);
 
-  // Hoisted subscription to registrations — sync with selectedMonth
+  // Hoisted subscription to registrations (master IndexedDB store + delta sync)
   useEffect(() => {
-    if (!isAdmin || !selectedMonth) return;
+    if (!isAdmin) return;
     setRegistrationsLoading(true);
-    const unsubRegs = subscribeToRegistrations("ALL", selectedMonth, (data) => {
+    const unsubRegs = subscribeToRegistrations("ALL", "ALL", (data) => {
       setRegistrations(data);
       setRegistrationsLoading(false);
-    });
+    }, refreshTrigger > 0);
     return () => {
       if (unsubRegs) unsubRegs();
     };
-  }, [isAdmin, selectedMonth]);
+  }, [isAdmin, refreshTrigger]);
+
+  // Filter master callLogs and registrations by selectedMonth in memory (0 network bandwidth on month switch)
+  const matchesSelectedMonth = (val, monthStr, startMs, endMs) => {
+    if (!val) return false;
+    if (typeof val === "string") {
+      if (val.startsWith(monthStr)) return true;
+      const ms = Date.parse(val);
+      return !Number.isNaN(ms) && ms >= startMs && ms <= endMs;
+    }
+    if (val instanceof Date) {
+      const ms = val.getTime();
+      return !Number.isNaN(ms) && ms >= startMs && ms <= endMs;
+    }
+    return false;
+  };
+
+  const monthCallLogs = useMemo(() => {
+    if (!selectedMonth || selectedMonth === "ALL") return callLogs;
+    const [y, m] = selectedMonth.split("-").map(v => parseInt(v, 10));
+    if (!y || !m) return callLogs;
+    const startMs = Date.UTC(y, m - 1, 1, 0, 0, 0);
+    const endMs = Date.UTC(y, m, 0, 23, 59, 59, 999);
+    return callLogs.filter(c => {
+      if (c.monthKey === selectedMonth) return true;
+      if (
+        matchesSelectedMonth(c.registeredAt, selectedMonth, startMs, endMs) ||
+        matchesSelectedMonth(c.createdAt, selectedMonth, startMs, endMs) ||
+        matchesSelectedMonth(c.lastCalledAt, selectedMonth, startMs, endMs) ||
+        matchesSelectedMonth(c.updatedAt, selectedMonth, startMs, endMs)
+      ) {
+        return true;
+      }
+      if (Array.isArray(c.history)) {
+        return c.history.some(
+          h =>
+            matchesSelectedMonth(h.timestamp, selectedMonth, startMs, endMs) ||
+            matchesSelectedMonth(h.date, selectedMonth, startMs, endMs) ||
+            matchesSelectedMonth(h.createdAt, selectedMonth, startMs, endMs)
+        );
+      }
+      return false;
+    });
+  }, [callLogs, selectedMonth]);
+
+  const monthRegistrations = useMemo(() => {
+    if (!selectedMonth || selectedMonth === "ALL") return registrations;
+    const [y, m] = selectedMonth.split("-").map(v => parseInt(v, 10));
+    if (!y || !m) return registrations;
+    const startMs = Date.UTC(y, m - 1, 1, 0, 0, 0);
+    const endMs = Date.UTC(y, m, 0, 23, 59, 59, 999);
+    return registrations.filter(r => {
+      if (r.monthKey === selectedMonth) return true;
+      return (
+        matchesSelectedMonth(r.registeredAt, selectedMonth, startMs, endMs) ||
+        matchesSelectedMonth(r.evidence?.timestamp, selectedMonth, startMs, endMs) ||
+        matchesSelectedMonth(r.createdAt, selectedMonth, startMs, endMs)
+      );
+    });
+  }, [registrations, selectedMonth]);
 
   const loadAll = async () => {
     try {
@@ -301,14 +361,20 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               <p className="text-sm font-bold text-slate-700">Syncing Admin Data Hub…</p>
             </div>
           ) : (
+            <Suspense fallback={
+              <div className="h-full flex flex-col items-center justify-center gap-2 py-12">
+                <Loader className="w-7 h-7 animate-spin text-indigo-600" />
+                <p className="text-xs font-medium text-slate-500">Loading module…</p>
+              </div>
+            }>
             <div key={activeTab} className="animate-tab-fade-in min-h-full">
               {activeTab === "dashboard" && (
                 <DashboardTab
                   programs={programs}
                   attenders={attenders}
                   settingsOptions={settingsOptions}
-                  callLogs={callLogs}
-                  registrations={registrations}
+                  callLogs={monthCallLogs}
+                  registrations={monthRegistrations}
                   callLogsLoading={callLogsLoading}
                   selectedMonth={selectedMonth}
                   setSelectedMonth={setSelectedMonth}
@@ -317,8 +383,8 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               )}
               {activeTab === "call-intelligence" && (
                 <CallIntelligenceTab
-                  callLogs={callLogs}
-                  registrations={registrations}
+                  callLogs={monthCallLogs}
+                  registrations={monthRegistrations}
                   programs={programs}
                   attenders={attenders}
                   settingsOptions={settingsOptions}
@@ -330,7 +396,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               )}
               {activeTab === "presets" && (
                 <FunnelReportsTab
-                  callLogs={callLogs}
+                  callLogs={monthCallLogs}
                   programs={programs}
                   attenders={attenders}
                   settingsOptions={settingsOptions}
@@ -338,8 +404,8 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               )}
               {activeTab === "pipeline-calls" && (
                 <PipelineCallsTab
-                  callLogs={callLogs}
-                  registrations={registrations}
+                  callLogs={monthCallLogs}
+                  registrations={monthRegistrations}
                   programs={programs}
                   attenders={attenders}
                   settingsOptions={settingsOptions}
@@ -348,18 +414,18 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               )}
               {activeTab === "all-attenders" && (
                 <AllAttendersSheetTab
-                  callLogs={callLogs}
+                  callLogs={monthCallLogs}
                   attenders={attenders}
                   programs={programs}
                   selectedMonth={selectedMonth}
                   setSelectedMonth={setSelectedMonth}
                   monthOptions={monthOptions}
                   settingsOptions={settingsOptions}
-                  callLogsLoading={callLogsLoading && callLogs.length === 0}
+                  callLogsLoading={callLogsLoading && monthCallLogs.length === 0}
                 />
               )}
               {activeTab === "monthly" && (
-                (callLogsLoading && callLogs.length === 0) ? (
+                (callLogsLoading && monthCallLogs.length === 0) ? (
                   <div className="h-full flex flex-col items-center justify-center gap-2 py-12">
                     <LottieAnimation animationData={dataResearchAnimation} className="w-36 h-36 sm:w-44 sm:h-44" />
                     <p className="text-slate-600 font-bold text-xs">Loading analytics database...</p>
@@ -369,8 +435,8 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
                     programs={programs}
                     attenders={attenders}
                     settingsOptions={settingsOptions}
-                    callLogs={callLogs}
-                    registrations={registrations}
+                    callLogs={monthCallLogs}
+                    registrations={monthRegistrations}
                     selectedMonth={selectedMonth}
                     setSelectedMonth={setSelectedMonth}
                   />
@@ -382,8 +448,8 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               {activeTab === "data-entry" && <DataEntryTab attenders={attenders} onReloadAttenders={refreshAll} />}
               {activeTab === "abhivyakti" && (
                 <AbhivyaktiTab
-                  registrations={registrations}
-                  callLogs={callLogs}
+                  registrations={monthRegistrations}
+                  callLogs={monthCallLogs}
                   loading={registrationsLoading || callLogsLoading}
                   selectedMonth={selectedMonth}
                   setSelectedMonth={setSelectedMonth}
@@ -392,6 +458,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               )}
               {activeTab === "settings" && <SettingsTab />}
             </div>
+            </Suspense>
           )}
         </div>
       </main>

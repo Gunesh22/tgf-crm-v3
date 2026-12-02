@@ -550,12 +550,26 @@ export async function executeLogCall(db, payload) {
     existingContact.status === 'Reg.Done' &&
     ['Not Interested', 'Wrong No', 'Called by mistake', 'Not possible'].includes(status)
   ) {
-    await db.collection('registrations').deleteMany({
+    const regDeleteFilter = {
       $or: [
         { contactId: contactStrId, calledForKey },
         { registrationId: `reg_${contactStrId}_${calledForKey}` },
       ],
-    });
+    };
+    const toDelete = await db.collection('registrations')
+      .find(regDeleteFilter, { projection: { _id: 1, registrationId: 1 } })
+      .toArray();
+    if (toDelete.length > 0) {
+      await db.collection('sync_tombstones').insertMany(
+        toDelete.map(r => ({
+          collection: 'registrations',
+          targetId: r._id ? r._id.toString() : null,
+          registrationId: r.registrationId || null,
+          deletedAt: nowIso,
+        }))
+      ).catch(() => {});
+    }
+    await db.collection('registrations').deleteMany(regDeleteFilter);
   }
 
   // ── Return updated contact ─────────────────────────────────────────────
