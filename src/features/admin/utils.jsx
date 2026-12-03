@@ -562,6 +562,10 @@ export function getCanonicalPhysicalCalls(contacts = [], filters = {}) {
           contactId: String(c._id || c.id),
           contactName: getContactName(c),
           contactPhone: getContactPhone(c),
+          contactCity: getContactCity(c),
+          Khoji: khojiVal,
+          pipelineStage: getCanonicalStage(c),
+          totalContactCalls: Array.isArray(c.history) ? c.history.length : 1,
           attenderId: attId,
           attenderName: h.attenderName || c.attenderName || "Unknown",
           status,
@@ -957,5 +961,158 @@ export const getCallsDoneCount = (log) => {
   }
   return calls.length;
 };
+
+/**
+ * Lazily loads ExcelJS and returns a new styled Workbook.
+ */
+export const createStyledWorkbook = async () => {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "TGF Call Center CRM";
+  wb.created = new Date();
+  return wb;
+};
+
+/**
+ * Triggers a browser download for an ExcelJS Workbook.
+ */
+export const downloadStyledWorkbook = async (wb, filename) => {
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+/**
+ * Appends a minimalist Office-styled worksheet to an ExcelJS Workbook:
+ * - Row 1: Exact section title (bold Office Navy)
+ * - Row 3: Frozen header row (subtle Office Blue-Gray fill, bold Navy text)
+ * - Total / Subtotal rows: Bold with light Office Gray fill
+ * - Phone/Mobile columns formatted as text ("@") to prevent scientific notation
+ * - Auto-fitted column widths
+ */
+export const appendSectionSheet = (wb, tabName, sectionTitle, rows) => {
+  const safeBase = String(tabName || "Sheet")
+    .replace(/[:\\/?*\[\]]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 31) || "Sheet";
+
+  const existingNames = wb.worksheets.map(s => s.name);
+  let finalTabName = safeBase;
+  let suffix = 2;
+  while (existingNames.includes(finalTabName)) {
+    const tag = ` ${suffix}`;
+    finalTabName = `${safeBase.slice(0, 31 - tag.length)}${tag}`;
+    suffix++;
+  }
+
+  const safeRows = Array.isArray(rows) && rows.length > 0
+    ? rows
+    : [{ "Info": "No data for current filters" }];
+
+  const headers = Object.keys(safeRows[0]);
+  const ws = wb.addWorksheet(finalTabName, {
+    views: [{ state: "frozen", ySplit: 3 }]
+  });
+
+  // Minimalist Office palette
+  const OFFICE_NAVY = "FF1F4E79";
+  const OFFICE_HEADER_BG = "FFD9E1F2";
+  const OFFICE_HEADER_BORDER = "FF8EA9DB";
+  const OFFICE_TOTAL_BG = "FFF2F2F2";
+  const OFFICE_GRID_BORDER = "FFD9D9D9";
+
+  // Row 1: Section Title
+  const titleRow = ws.getRow(1);
+  titleRow.getCell(1).value = sectionTitle;
+  titleRow.getCell(1).font = { name: "Calibri", size: 13, bold: true, color: { argb: OFFICE_NAVY } };
+  titleRow.height = 24;
+
+  // Row 3: Table Headers
+  const headerRow = ws.getRow(3);
+  headerRow.height = 22;
+  headers.forEach((h, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: OFFICE_NAVY } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: OFFICE_HEADER_BG } };
+    cell.alignment = { vertical: "middle", horizontal: "left" };
+    cell.border = {
+      top: { style: "thin", color: { argb: OFFICE_HEADER_BORDER } },
+      bottom: { style: "medium", color: { argb: OFFICE_HEADER_BORDER } },
+      left: { style: "thin", color: { argb: OFFICE_GRID_BORDER } },
+      right: { style: "thin", color: { argb: OFFICE_GRID_BORDER } }
+    };
+  });
+
+  // Identify phone/mobile columns to format as text ("@")
+  const isPhoneCol = headers.map(h => /(phone|mobile|whatsapp)/i.test(h));
+  const colMaxWidths = headers.map(h => Math.max(12, String(h).length + 4));
+
+  // Data Rows starting at Row 4
+  safeRows.forEach((rowObj, rIdx) => {
+    const excelRow = ws.getRow(4 + rIdx);
+    const firstVal = String(rowObj[headers[0]] ?? "").trim();
+    const isTotalRow = /^total\b/i.test(firstVal);
+
+    headers.forEach((h, cIdx) => {
+      const cell = excelRow.getCell(cIdx + 1);
+      const rawVal = rowObj[h];
+
+      if (isPhoneCol[cIdx] && rawVal !== null && rawVal !== undefined && rawVal !== "") {
+        cell.value = String(rawVal);
+        cell.numFmt = "@";
+      } else {
+        cell.value = rawVal ?? "";
+      }
+
+      cell.font = {
+        name: "Calibri",
+        size: 11,
+        bold: isTotalRow,
+        color: { argb: "FF000000" }
+      };
+
+      if (isTotalRow) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: OFFICE_TOTAL_BG } };
+        cell.border = {
+          top: { style: "thin", color: { argb: "FFBFBFBF" } },
+          bottom: { style: "double", color: { argb: "FFBFBFBF" } },
+          left: { style: "thin", color: { argb: OFFICE_GRID_BORDER } },
+          right: { style: "thin", color: { argb: OFFICE_GRID_BORDER } }
+        };
+      } else {
+        cell.border = {
+          top: { style: "thin", color: { argb: OFFICE_GRID_BORDER } },
+          bottom: { style: "thin", color: { argb: OFFICE_GRID_BORDER } },
+          left: { style: "thin", color: { argb: OFFICE_GRID_BORDER } },
+          right: { style: "thin", color: { argb: OFFICE_GRID_BORDER } }
+        };
+      }
+
+      cell.alignment = { vertical: "middle", horizontal: typeof rawVal === "number" ? "right" : "left" };
+
+      const strLen = String(rawVal ?? "").length + 3;
+      if (strLen > colMaxWidths[cIdx]) {
+        colMaxWidths[cIdx] = Math.min(48, strLen);
+      }
+    });
+  });
+
+  // Auto-fit column widths
+  headers.forEach((_, cIdx) => {
+    ws.getColumn(cIdx + 1).width = colMaxWidths[cIdx];
+  });
+};
+
 
 

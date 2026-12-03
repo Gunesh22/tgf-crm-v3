@@ -4,6 +4,7 @@ import {
   Plus, 
   Search, 
   Download, 
+  Loader2,
   Users, 
   PhoneCall, 
   CheckCircle2, 
@@ -13,7 +14,6 @@ import {
   X,
   FileSpreadsheet
 } from "lucide-react";
-import * as XLSX from "xlsx";
 import { 
   getAllPresets, 
   evaluatePresetRule, 
@@ -23,6 +23,7 @@ import {
 } from "../../../utils/presetEngine.js";
 import { determineCallType } from "../../../utils/registrationEngine.js";
 import { ReportBuilderDrawer } from "./ReportBuilderDrawer.jsx";
+import { createStyledWorkbook, downloadStyledWorkbook, appendSectionSheet } from "../utils.jsx";
 
 export default function FunnelReportsTab({
   callLogs = [],
@@ -38,6 +39,7 @@ export default function FunnelReportsTab({
   // Table Sub-tabs & Search
   const [leadTab, setLeadTab] = useState("ALL");
   const [leadSearch, setLeadSearch] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
 
   const activeReport = useMemo(() => {
     return reports.find(r => r.id === activeReportId) || null;
@@ -76,34 +78,44 @@ export default function FunnelReportsTab({
     return list;
   }, [summary, leadTab, leadSearch]);
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+    if (isExporting) return;
     if (!summary || summary.matchingContacts.length === 0) {
       toast.info("No matching contacts to export");
       return;
     }
 
-    const data = summary.matchingContacts.map((c, idx) => {
-      const callDir = determineCallType(c, c);
-      const tagsStr = Array.isArray(c.tags) ? c.tags.join(", ") : (c.tags || c.Tags || "N/A");
-      return {
-        "S.No": idx + 1,
-        "Lead Name": c.Name || c.name || "N/A",
-        "Phone": c.Phone || c.phone || "N/A",
-        "Lead Origin": c.leadOrigin || c.original_source || c.originalSource || c.Source || c.source || "N/A",
-        "Current Source": tagsStr,
-        "Target Program": c["Called For"] || c.calledFor || c.programName || "N/A",
-        "Pipeline Stage": c.status || c.pipelineStage || "N/A",
-        "Call Attempts": c.attemptCount || (c.history ? c.history.length : 0),
-        "Call Direction": callDir === "incoming" ? "Incoming (In)" : "Outgoing (Out)",
-        "Assigned Owner": Array.isArray(c.assignedTo) ? c.assignedTo.join(", ") : (c.leadOwner || "Unassigned")
-      };
-    });
+    setIsExporting(true);
+    try {
+      await new Promise(r => setTimeout(r, 0));
+      const data = summary.matchingContacts.map((c, idx) => {
+        const callDir = determineCallType(c, c);
+        const tagsStr = Array.isArray(c.tags) ? c.tags.join(", ") : (c.tags || c.Tags || "N/A");
+        return {
+          "S.No": idx + 1,
+          "Lead Name": c.Name || c.name || "N/A",
+          "Phone": c.Phone || c.phone || "N/A",
+          "Lead Origin": c.leadOrigin || c.original_source || c.originalSource || c.Source || c.source || "N/A",
+          "Current Source": tagsStr,
+          "Target Program": c["Called For"] || c.calledFor || c.programName || "N/A",
+          "Pipeline Stage": c.status || c.pipelineStage || "N/A",
+          "Call Attempts": c.attemptCount || (c.history ? c.history.length : 0),
+          "Call Direction": callDir === "incoming" ? "Incoming (In)" : "Outgoing (Out)",
+          "Assigned Owner": Array.isArray(c.assignedTo) ? c.assignedTo.join(", ") : (c.leadOwner || "Unassigned")
+        };
+      });
 
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    const sheetName = activeReport ? activeReport.title.substring(0, 30) : "Report_Leads";
-    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-    XLSX.writeFile(workbook, `${sheetName.replace(/[^a-zA-Z0-9]/g, "_")}_Export.xlsx`);
+      const wb = await createStyledWorkbook();
+      const sheetName = activeReport ? activeReport.title.substring(0, 30) : "Report_Leads";
+      appendSectionSheet(wb, sheetName, activeReport ? activeReport.title : "Funnel Report Leads", data);
+      await downloadStyledWorkbook(wb, `${sheetName.replace(/[^a-zA-Z0-9]/g, "_")}_Export.xlsx`);
+      toast.success("Excel exported!");
+    } catch (err) {
+      console.error("Funnel export failed:", err);
+      toast.error("Failed to export Excel.");
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleDeleteReport = (reportId, e) => {
@@ -229,10 +241,11 @@ export default function FunnelReportsTab({
 
               <button
                 onClick={handleExportExcel}
-                disabled={!summary || summary.totalCount === 0}
+                disabled={isExporting || !summary || summary.totalCount === 0}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <Download size={14} /> Export Excel ({summary.totalCount})
+                {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                {isExporting ? "Exporting..." : `Export Excel (${summary.totalCount})`}
               </button>
 
               <button

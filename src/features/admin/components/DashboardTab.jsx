@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast";
-import * as XLSX from "xlsx";
-import { BarChart3, Download, Search, X, ChevronDown, Check, Eye } from "lucide-react";
+import { BarChart3, Download, Loader2, Search, X, ChevronDown, Check, Eye } from "lucide-react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from "recharts";
-import { COLORS, cleanExportRow, CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, parseTimestamp, getCanonicalStatus, getCanonicalStage, renderVal, isStageNurtureInterested, isStageRegisteredWon, getLocalDateStr, getCanonicalRegistrations, getCanonicalRegisteredPeople, getCanonicalStage6People, getContactPhone, formatDateTimeNoSeconds, getContactLeadOrigin, getContactSource, sanitizeSource } from "../utils.jsx";
+import { COLORS, createStyledWorkbook, downloadStyledWorkbook, appendSectionSheet, CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, parseTimestamp, getCanonicalStatus, getCanonicalStage, renderVal, isStageNurtureInterested, isStageRegisteredWon, getLocalDateStr, getCanonicalRegistrations, getCanonicalRegisteredPeople, getCanonicalStage6People, getContactPhone, getContactKhoji, formatDateTimeNoSeconds, getContactLeadOrigin, getContactSource, sanitizeSource } from "../utils.jsx";
 import { groupRegistrationsTogether, getRegistrationUniqueKey } from "../../../utils/registrationEngine.js";
 import { GroupMemberBadge, GroupViaLabel, getGroupRowClass } from "../../../components/ui/GroupMemberBadge.jsx";
 import { isKhojiAffirmative, isKhojiNegative, resolveLeadOriginOptions, resolveCurrentSourceOptions } from "../../attender/utils.js";
@@ -34,7 +33,7 @@ export default function DashboardTab({
   const { user } = useAuth();
   const todayStr = getLocalDateStr();
 
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [selectedProgramIds, setSelectedProgramIds] = useState([]); // empty = ALL
   const [selectedAttenderIds, setSelectedAttenderIds] = useState([]); // empty = ALL
   const [selectedLeadOrigins, setSelectedLeadOrigins] = useState([]);
@@ -1158,13 +1157,194 @@ export default function DashboardTab({
     setConvPage(1);
   }, [conversionSearch]);
 
-  const handleExport = () => {
-    if (filteredLogs.length === 0) { toast.error("No data to export."); return; }
-    const ws = XLSX.utils.json_to_sheet(filteredLogs.map(cleanExportRow));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Report");
-    XLSX.writeFile(wb, `CallCenter_Report_${todayStr}.xlsx`);
-    toast.success("Report downloaded!");
+  const handleExport = async () => {
+    if (isExporting) return;
+    if (filteredLogs.length === 0 && programRegistrationsList.length === 0) {
+      toast.error("No data to export.");
+      return;
+    }
+    setIsExporting(true);
+    try {
+      await new Promise(r => setTimeout(r, 0));
+      const wb = await createStyledWorkbook();
+
+      // 1. KPI Summary
+      const summaryRows = [
+        { "Metric": "Date Range", "Value": `${dateFrom || "All"} to ${dateTo || "All"}` },
+        { "Metric": "Source analysis", "Value": sourceDimension === "leadOrigin" ? "Lead Origin" : "Current Source" },
+        { "Metric": "Total Calls", "Value": totalPhysicalCalls },
+        { "Metric": "Total Filtered Activities", "Value": filteredLogs.length },
+        { "Metric": "Total Registrations", "Value": programRegistrationsList.length },
+        { "Metric": "Interested Calls", "Value": totalInterestedCalls }
+      ];
+      appendSectionSheet(wb, "KPI Summary", "Analytics Dashboard — KPI Summary", summaryRows);
+
+      // 2. Call Outcomes Distribution (Event Count)
+      const outcomeTotal = outcomeData.reduce((s, item) => s + item.value, 0);
+      const outcomeRows = outcomeData.map(item => ({
+        "Outcome": renderVal(item.name),
+        "Count": item.value,
+        "Percentage (%)": outcomeTotal ? `${((item.value / outcomeTotal) * 100).toFixed(1)}%` : "0.0%"
+      }));
+      appendSectionSheet(wb, "Call Outcomes Distribution", "Call Outcomes Distribution (Event Count)", outcomeRows);
+
+      // 3. Call Purpose Breakdown
+      const purposeTotal = callPurposeData.reduce((s, item) => s + item.value, 0);
+      const purposeRows = callPurposeData.map(item => ({
+        "Call Purpose": item.name,
+        "Count": item.value,
+        "Percentage (%)": purposeTotal ? `${((item.value / purposeTotal) * 100).toFixed(1)}%` : "0.0%"
+      }));
+      appendSectionSheet(wb, "Call Purpose Breakdown", "Call Purpose Breakdown", purposeRows);
+
+      // 4. Callback Compliance & Follow-ups (Summary + Scheduled Leads)
+      const cbSummaryRows = [
+        { "Metric": "On-Time Compliance Rate", "Value": `${callbackComplianceMetrics.complianceRate}%` },
+        { "Metric": "Total Scheduled Callbacks", "Value": callbackComplianceMetrics.totalScheduled },
+        { "Metric": "Completed", "Value": callbackComplianceMetrics.completed },
+        { "Metric": "Overdue", "Value": callbackComplianceMetrics.overdue },
+        { "Metric": "Upcoming", "Value": callbackComplianceMetrics.upcoming }
+      ];
+      appendSectionSheet(wb, "Callback Compliance Summary", "Callback Compliance & Follow-ups (Summary)", cbSummaryRows);
+
+      const cbLeadRows = (callbackComplianceMetrics.allItems || []).map(item => ({
+        "Name": item.name,
+        "Phone": item.phone,
+        "City": item.city,
+        "Khoji": item.khoji,
+        "Called For": item.calledFor,
+        "Call Type": item.callType,
+        "Attender": item.attender,
+        "Status": item.status,
+        "Scheduled Date & Time": item.dateTime,
+        "Remark": item.remark
+      }));
+      appendSectionSheet(wb, "Callback Compliance Leads", "Callback Compliance & Follow-ups (Scheduled Callbacks)", cbLeadRows);
+
+      // 5. Objection Reasons
+      const objRows = objectionReasonData.map(item => ({
+        "Objection Reason": item.name,
+        "Count": item.value
+      }));
+      appendSectionSheet(wb, "Objection Reasons", "Objection Reasons", objRows);
+
+      // 6. Per Attender Breakdown (also covers Calls by Attender)
+      const attRows = attenderStats.map(a => ({
+        "Attender": renderVal(a.name),
+        "Total Calls": a.total,
+        "Outgoing": a.outgoing,
+        "Incoming": a.incoming,
+        "Interested Calls": a.interested,
+        "Reg.Done": a.regDone,
+        "Pending": a.pending,
+        "Progress (%)": a.total ? `${Math.round(((a.total - a.pending) / a.total) * 100)}%` : "0%"
+      }));
+      if (attRows.length > 0) {
+        attRows.push({
+          "Attender": "Total",
+          "Total Calls": attenderTotals.total,
+          "Outgoing": attenderTotals.outgoing,
+          "Incoming": attenderTotals.incoming,
+          "Interested Calls": attenderTotals.interested,
+          "Reg.Done": attenderTotals.regDone,
+          "Pending": attenderTotals.pending,
+          "Progress (%)": attenderTotals.total ? `${Math.round(((attenderTotals.total - attenderTotals.pending) / attenderTotals.total) * 100)}%` : "0%"
+        });
+      }
+      appendSectionSheet(wb, "Per Attender Breakdown", "Per Attender Breakdown", attRows);
+
+      // 7. Per Data Entry Operator Breakdown
+      const opRows = dataEntryStats.map(op => ({
+        "Operator Name": op.name,
+        "Total Entries Logged": op.totalEntries,
+        "Reg.Done Entries": op.regDone
+      }));
+      if (opRows.length > 0) {
+        opRows.push({
+          "Operator Name": "Total",
+          "Total Entries Logged": dataEntryTotals.totalEntries,
+          "Reg.Done Entries": dataEntryTotals.regDone
+        });
+      }
+      appendSectionSheet(wb, "Data Entry Operator Breakdown", "Per Data Entry Operator Breakdown", opRows);
+
+      // 8. Interested Calls
+      const intRows = interestedCallsList.map(item => ({
+        "Name": item.name,
+        "Phone": item.phone,
+        "City": item.city,
+        "Khoji": item.khoji,
+        "Called For": item.calledFor,
+        "Attender": item.attender,
+        "Status": item.status,
+        "Date & Time": item.dateTime,
+        "Remark": item.remark
+      }));
+      appendSectionSheet(wb, "Interested Calls", "Interested Calls — Logged Activities", intRows);
+
+      // 9. Registered & Converted Leads
+      const regRows = conversionsList.map(c => {
+        const dateVal = parseTimestamp(c.timestamp || c.registeredAt || c.lastCalledAt || c.createdAt);
+        const dateStr = dateVal ? dateVal.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
+        const attenderName = renderVal(c.attenderName || c.attender, "Unassigned");
+        const rawType = String(c.callType || c.callDirection || c.type || c.direction || "").toLowerCase().trim();
+        const isInc = rawType === "incoming" || rawType === "in" || rawType.includes("incoming") || rawType.includes("inbound");
+
+        return {
+          "Name": renderVal(c.contactName || c.name || c.Name, "Unknown"),
+          "Phone": getContactPhone(c) || renderVal(c.contactPhone || c.phone || c.Phone || c.Mobile || c.mobile || c.normalizedMobile, "—"),
+          "City": renderVal(c.contactCity || c.city, "—"),
+          "Khoji Type": getContactKhoji(c),
+          "Registration Type": c.isGroupMember ? "Group Member" : "Primary",
+          "Primary Contact": c.isGroupMember ? (c.primaryContactName || "") : "",
+          "Lead Owner": c.leadOwnerName || attenderName,
+          "Shared Conversion": c.isSharedConversion ? "Shared" : "Direct",
+          "Converted By": c.convertedBy || c.convertingAttenderName || (c.isSharedConversion ? "Team" : attenderName),
+          "Program": renderVal(c.programName || c.calledFor, "—"),
+          "Tags": Array.isArray(c.tags) ? c.tags.join(", ") : "",
+          "Call Type": isInc ? "Incoming (Inc)" : "Outgoing (Out)",
+          "Lead Origin": sanitizeSource(getContactLeadOrigin(c), "Unspecified"),
+          "Current Source": sanitizeSource(c.source || c.Source, "Unspecified"),
+          "Called For": renderVal(c.calledFor || c.programName, "—"),
+          "Date & Time": dateStr,
+          "Remarks": renderVal(c.remark || c.Remark, "—")
+        };
+      });
+      appendSectionSheet(wb, "Registered & Converted Leads", "Registered & Converted Leads", regRows);
+
+      // 10. Filtered Call Logs
+      const logRows = filteredLogs.map(log => {
+        const ts = parseTimestamp(log.timestamp || log.lastCalledAt || log.updatedAt || log.createdAt);
+        const cbTs = log.callbackDate ? parseTimestamp(log.callbackDate) : null;
+        return {
+          "Date": ts ? getLocalDateStr(ts) : "",
+          "Time": ts ? ts.toLocaleTimeString("en-IN") : "",
+          "Name": renderVal(log.Name || log.contactName || log.name, "Unknown"),
+          "Phone": getContactPhone(log) || renderVal(log.Phone || log.phone || log.Mobile || log.mobile, ""),
+          "City": renderVal(log.city || log.City, ""),
+          "Khoji Type": renderVal(log.Khoji || log.khoji, ""),
+          "Called For": renderVal(log.calledFor || log["Called For"] || log.programName, ""),
+          "Lead Origin": sanitizeSource(getContactLeadOrigin(log), "Unspecified"),
+          "Current Source": sanitizeSource(getContactSource(log) || log.source || log.Source, "Unspecified"),
+          "Call Purpose": String(log.purpose || log.callPurpose || "SALES").toUpperCase(),
+          "Call Type": log.callType || log.callDirection || "",
+          "Status": log.status || "Pending",
+          "Pipeline Stage": getCanonicalStage(log),
+          "Attender": renderVal(log.attenderName || log.assignedTo, "Unassigned"),
+          "Callback Date": cbTs && !isNaN(cbTs.getTime()) ? getLocalDateStr(cbTs) : "",
+          "Remark": log.remark || ""
+        };
+      });
+      appendSectionSheet(wb, "Filtered Call Logs", "Filtered Call Logs", logRows);
+
+      await downloadStyledWorkbook(wb, `Dashboard_Report_${todayStr}.xlsx`);
+      toast.success("Dashboard workbook downloaded!");
+    } catch (err) {
+      console.error("Dashboard export failed:", err);
+      toast.error("Failed to export workbook.");
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const timeAgo = (ts) => {
@@ -1217,10 +1397,11 @@ export default function DashboardTab({
 
           <button
             onClick={handleExport}
-            disabled={filteredLogs.length === 0}
+            disabled={isExporting || (filteredLogs.length === 0 && programRegistrationsList.length === 0)}
             className="flex items-center gap-1.5 h-8 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs rounded-md transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
           >
-            <Download size={14} /> Export Report
+            {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+            {isExporting ? "Exporting..." : "Export Excel Workbook"}
           </button>
         </div>
       </div>

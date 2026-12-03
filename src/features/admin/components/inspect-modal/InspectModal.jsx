@@ -1,8 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast";
-import * as XLSX from "xlsx";
-import { Download, Search, X, Eye, Calendar, Clock, AlertTriangle, CheckCircle2, ChevronRight, Phone, User, Tag } from "lucide-react";
+import { Download, Loader2, Search, X, Eye, Calendar, Clock, AlertTriangle, CheckCircle2, ChevronRight, Phone, User, Tag } from "lucide-react";
 import { GroupMemberBadge, GroupViaLabel, getGroupRowClass } from "../../../../components/ui/GroupMemberBadge.jsx";
 import { 
   getContactName, 
@@ -16,7 +15,10 @@ import {
   parseTimestamp, 
   getLocalDateStr,
   sanitizeCalledFor,
-  sanitizeSource 
+  sanitizeSource,
+  createStyledWorkbook,
+  downloadStyledWorkbook,
+  appendSectionSheet
 } from "../../utils.jsx";
 
 /**
@@ -241,45 +243,56 @@ function InspectModalDialog({ modal, onClose, onSelectLead }) {
   }, [normalizedItems, isPipelineModal, isCallbackModal, statusFilter, dateFilter, search]);
 
   // Excel Export
-  const handleExport = () => {
-    let exportData = [];
+  const [isExporting, setIsExporting] = useState(false);
 
-    if (isPipelineModal) {
-      exportData = filteredItems.map((rec, idx) => ({
-        "#": idx + 1,
-        "Name": rec.name,
-        "Phone": rec.phone,
-        "Attender": rec.attender,
-        "Stage / Status": category === "query" ? rec.queryStage : rec.salesStage,
-        "Program / Called For": rec.calledFor,
-        "Follow-up Date": rec.cbDateStr || "—",
-        "Follow-up Status": rec.followupStatusLabel,
-        "Lead Origin": rec.origin,
-        "Current Source": rec.source,
-        "City": rec.city,
-        "Remark": rec.remark
-      }));
-    } else {
-      exportData = filteredItems.map((rec, idx) => ({
-        "#": idx + 1,
-        "Name": rec.name,
-        "Phone": rec.phone,
-        [isCallbackModal ? "Callback Date" : "Date & Time"]: rec.dateTime || rec.dateStr || "",
-        "City": rec.city,
-        "Khoji": rec.khoji,
-        "Called For / Program": rec.calledFor,
-        "Call Type": rec.isInc ? "Incoming (Inc)" : "Outgoing (Out)",
-        "Attender": rec.attender,
-        [isCallbackModal ? "Callback Status" : "Stage Status"]: rec.status,
-        "Remark": rec.remark
-      }));
+  const handleExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      await new Promise(r => setTimeout(r, 0));
+      let exportData = [];
+
+      if (isPipelineModal) {
+        exportData = filteredItems.map((rec, idx) => ({
+          "#": idx + 1,
+          "Name": rec.name,
+          "Phone": rec.phone,
+          "Attender": rec.attender,
+          "Stage / Status": category === "query" ? rec.queryStage : rec.salesStage,
+          "Program / Called For": rec.calledFor,
+          "Follow-up Date": rec.cbDateStr || "—",
+          "Follow-up Status": rec.followupStatusLabel,
+          "Lead Origin": rec.origin,
+          "Current Source": rec.source,
+          "City": rec.city,
+          "Remark": rec.remark
+        }));
+      } else {
+        exportData = filteredItems.map((rec, idx) => ({
+          "#": idx + 1,
+          "Name": rec.name,
+          "Phone": rec.phone,
+          [isCallbackModal ? "Callback Date" : "Date & Time"]: rec.dateTime || rec.dateStr || "",
+          "City": rec.city,
+          "Khoji": rec.khoji,
+          "Called For / Program": rec.calledFor,
+          "Call Type": rec.isInc ? "Incoming (Inc)" : "Outgoing (Out)",
+          "Attender": rec.attender,
+          [isCallbackModal ? "Callback Status" : "Stage Status"]: rec.status,
+          "Remark": rec.remark
+        }));
+      }
+
+      const wb = await createStyledWorkbook();
+      appendSectionSheet(wb, "Inspected Contacts", title || "Inspected Contacts", exportData);
+      await downloadStyledWorkbook(wb, `${type || "pipeline"}_inspect_${todayStr}.xlsx`);
+      toast.success("Inspected list exported to Excel!");
+    } catch (err) {
+      console.error("Inspect export failed:", err);
+      toast.error("Failed to export list.");
+    } finally {
+      setIsExporting(false);
     }
-
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Inspected Contacts");
-    XLSX.writeFile(wb, `${type || "pipeline"}_inspect_${todayStr}.xlsx`);
-    toast.success("Inspected list exported to Excel!");
   };
 
   const modalCategory = category || 
@@ -491,9 +504,11 @@ function InspectModalDialog({ modal, onClose, onSelectLead }) {
           </div>
           <button
             onClick={handleExport}
-            className="flex items-center gap-1.5 h-9 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-2xs"
+            disabled={isExporting || filteredItems.length === 0}
+            className="flex items-center gap-1.5 h-9 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-2xs disabled:opacity-50"
           >
-            <Download size={14} /> Export List
+            {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+            {isExporting ? "Exporting..." : "Export List"}
           </button>
         </div>
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast";
-import * as XLSX from "xlsx";
+import { parseTimestamp, cleanExportRow, getAllCallEntries, getCallsDoneCount, getContactPhone, getContactName, getContactCity, getContactKhoji, renderVal, createStyledWorkbook, downloadStyledWorkbook, appendSectionSheet } from "../utils.jsx";
 import {
   Search,
   SlidersHorizontal,
@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Check,
   Download,
+  Loader2,
   FileSpreadsheet,
   Users,
   Phone,
@@ -42,7 +43,6 @@ import {
   CALL_TYPE_OPTIONS,
   isUnansweredCallback
 } from "../../attender/utils.js";
-import { parseTimestamp, cleanExportRow, getAllCallEntries, getCallsDoneCount, getContactPhone, getContactName, getContactCity, getContactKhoji, renderVal } from "../utils.jsx";
 import { normalizePhone, addIncomingCallLog } from "../../../lib/db";
 
 const getLocalDateStr = (d = new Date()) => {
@@ -774,65 +774,76 @@ export default function AllAttendersSheetTab({
     setSortBy("activityDesc");
   };
 
-  const handleExport = () => {
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExport = async () => {
+    if (isExporting) return;
     if (sortedLogs.length === 0) {
       toast.error("No data to export.");
       return;
     }
-    const exportData = [];
+    setIsExporting(true);
+    try {
+      await new Promise(r => setTimeout(r, 0));
+      const exportData = [];
 
-    sortedLogs.forEach(log => {
-      const calls = getAllCallEntries(log);
-      const totalCallsCount = getCallsDoneCount(log);
-      const baseCleaned = cleanExportRow(log);
+      sortedLogs.forEach(log => {
+        const calls = getAllCallEntries(log);
+        const totalCallsCount = getCallsDoneCount(log);
+        const baseCleaned = cleanExportRow(log);
 
-      calls.forEach((call, idx) => {
-        const row = {};
+        calls.forEach((call, idx) => {
+          const row = {};
 
-        // 1. Call Sequence & Date
-        row["Call #"] = totalCallsCount > 0 ? `Call ${idx + 1} of ${totalCallsCount}` : "Uncalled";
-        row["Call Date"] = call.dateStr ? String(call.dateStr).split(",")[0].trim() : "";
-        row["Attended By"] = call.attenderName || log.attenderName || "Unassigned";
+          // 1. Call Sequence & Date
+          row["Call #"] = totalCallsCount > 0 ? `Call ${idx + 1} of ${totalCallsCount}` : "Uncalled";
+          row["Call Date"] = call.dateStr ? String(call.dateStr).split(",")[0].trim() : "";
+          row["Attended By"] = call.attenderName || log.attenderName || "Unassigned";
 
-        // 2. Contact Details
-        row["Name"] = baseCleaned["Name"] || getContactName(log) || log.Name || log.name || "";
-        row["Phone"] = baseCleaned["Phone"] || getContactPhone(log) || log.Phone || log.phone || "";
-        row["Mobile"] = getFieldWithFallback(log, "Mobile") || baseCleaned["Mobile"] || log.Mobile || log.mobile || "";
-        row["Email"] = baseCleaned["Email"] || log.Email || log.email || "";
-        row["City"] = baseCleaned["City"] || getContactCity(log) || log.City || log.city || "";
-        row["State"] = baseCleaned["State"] || log.State || log.state || "";
-        row["Khoji"] = baseCleaned["Khoji"] || getContactKhoji(log) || log.Khoji || log.khoji || "";
+          // 2. Contact Details
+          row["Name"] = baseCleaned["Name"] || getContactName(log) || log.Name || log.name || "";
+          row["Phone"] = baseCleaned["Phone"] || getContactPhone(log) || log.Phone || log.phone || "";
+          row["Mobile"] = getFieldWithFallback(log, "Mobile") || baseCleaned["Mobile"] || log.Mobile || log.mobile || "";
+          row["Email"] = baseCleaned["Email"] || log.Email || log.email || "";
+          row["City"] = baseCleaned["City"] || getContactCity(log) || log.City || log.city || "";
+          row["State"] = baseCleaned["State"] || log.State || log.state || "";
+          row["Khoji"] = baseCleaned["Khoji"] || getContactKhoji(log) || log.Khoji || log.khoji || "";
 
-        // 3. Call Activity Details
-        row["Total Calls Done"] = totalCallsCount;
-        row["Call Type"] = call.callType || log.callType || "outgoing";
-        row["Status"] = call.status || log.status || "Pending";
-        row["Remark / Comment"] = call.remark || (totalCallsCount === 0 ? (log.remark || "") : "");
-        row["Callback Date"] = baseCleaned["Callback Date"] || "";
+          // 3. Call Activity Details
+          row["Total Calls Done"] = totalCallsCount;
+          row["Call Type"] = call.callType || log.callType || "outgoing";
+          row["Status"] = call.status || log.status || "Pending";
+          row["Remark / Comment"] = call.remark || (totalCallsCount === 0 ? (log.remark || "") : "");
+          row["Callback Date"] = baseCleaned["Callback Date"] || "";
 
-        // 4. Source & Program Tags
-        row["Tags"] = baseCleaned["Tags"] || "";
-        row["Source"] = baseCleaned["Source"] || "";
-        row["Called For"] = baseCleaned["Called For"] || "";
-        row["Sub Program"] = baseCleaned["Sub Program"] || "";
+          // 4. Source & Program Tags
+          row["Tags"] = baseCleaned["Tags"] || "";
+          row["Source"] = baseCleaned["Source"] || "";
+          row["Called For"] = baseCleaned["Called For"] || "";
+          row["Sub Program"] = baseCleaned["Sub Program"] || "";
 
-        // 5. Dynamic fields from GHL / original sheet
-        Object.keys(baseCleaned).forEach(key => {
-          if (!(key in row) && key !== "Call History Timeline") {
-            row[key] = baseCleaned[key];
-          }
+          // 5. Dynamic fields from GHL / original sheet
+          Object.keys(baseCleaned).forEach(key => {
+            if (!(key in row) && key !== "Call History Timeline") {
+              row[key] = baseCleaned[key];
+            }
+          });
+
+          exportData.push(row);
         });
-
-        exportData.push(row);
       });
-    });
 
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "All Attenders Sheet");
-    const monthStr = selectedMonth || "Current";
-    XLSX.writeFile(wb, `All_Attenders_Sheet_${monthStr}.xlsx`);
-    toast.success("Excel report downloaded!");
+      const wb = await createStyledWorkbook();
+      const monthStr = selectedMonth || "Current";
+      appendSectionSheet(wb, "All Attenders Sheet", `All Attenders Sheet (${monthStr})`, exportData);
+      await downloadStyledWorkbook(wb, `All_Attenders_Sheet_${monthStr}.xlsx`);
+      toast.success("Excel report downloaded!");
+    } catch (err) {
+      console.error("All Attenders Sheet export failed:", err);
+      toast.error("Failed to export report.");
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleRefresh = async (silent = false) => {
@@ -974,11 +985,11 @@ export default function AllAttendersSheetTab({
 
             <button
               onClick={handleExport}
-              disabled={sortedLogs.length === 0}
+              disabled={isExporting || sortedLogs.length === 0}
               className="flex items-center gap-1.5 px-3.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-extrabold text-xs shadow-sm shadow-emerald-600/20 transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
             >
-              <Download size={13} />
-              Export
+              {isExporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              {isExporting ? "Exporting..." : "Export"}
             </button>
           </div>
         </div>

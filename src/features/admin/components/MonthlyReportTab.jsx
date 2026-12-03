@@ -1,15 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast";
-import * as XLSX from "xlsx";
 import {
-  Download, ChevronRight, ChevronDown, Calendar, TrendingUp, UserCheck, Smile, Info, Search, X, Check, Eye, Table as TableIcon, PieChart as PieChartIcon, BarChart3, Layers, Target, PhoneCall
+  Download, Loader2, ChevronRight, ChevronDown, Calendar, TrendingUp, UserCheck, Smile, Info, Search, X, Check, Eye, Table as TableIcon, PieChart as PieChartIcon, BarChart3, Layers, Target, PhoneCall
 } from "lucide-react";
 import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend
 } from "recharts";
-import { CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, parseTimestamp, getCanonicalStatus, getContactPhone, getContactName, getContactCity, getContactKhoji, renderVal, classifyCallStatus, getCanonicalPhysicalCalls, getLocalDateStr, getCanonicalRegistrations, getContactLeadOrigin, getContactSource, isCallTypeOrInvalidProgram, sanitizeCalledFor, isCallTypeOrInvalidSource, sanitizeSource, getCanonicalStage } from "../utils.jsx";
+import { CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, parseTimestamp, getCanonicalStatus, getContactPhone, getContactName, getContactCity, getContactKhoji, renderVal, classifyCallStatus, getCanonicalPhysicalCalls, getLocalDateStr, getCanonicalRegistrations, getContactLeadOrigin, getContactSource, isCallTypeOrInvalidProgram, sanitizeCalledFor, isCallTypeOrInvalidSource, sanitizeSource, getCanonicalStage, appendSectionSheet, createStyledWorkbook, downloadStyledWorkbook } from "../utils.jsx";
 import { isKhojiAffirmative, isKhojiNegative, resolveLeadOriginOptions, resolveCurrentSourceOptions } from "../../attender/utils.js";
 import { getAllPresets } from "../../../utils/presetEngine.js";
 import { determineCallType } from "../../../utils/registrationEngine.js";
@@ -407,6 +406,7 @@ export default function MonthlyReportTab({
 
   const [selectedProgramIds, setSelectedProgramIds] = useState([]); // empty = ALL
   const [selectedAttenderIds, setSelectedAttenderIds] = useState([]); // empty = ALL
+  const [isExporting, setIsExporting] = useState(false);
   const [startDate, setStartDate] = useState(initialBounds.start);
   const [endDate, setEndDate] = useState(initialBounds.end);
 
@@ -2058,104 +2058,173 @@ export default function MonthlyReportTab({
     setConvPage(1);
   }, [conversionSearch]);
 
-  const handleExport = () => {
-    if (!allAttempts.length) {
+  const handleExport = async () => {
+    if (isExporting) return;
+    if (!allAttempts.length && !programRegistrationsList.length) {
       toast.error("No data to export.");
       return;
     }
-    const wb = XLSX.utils.book_new();
+    setIsExporting(true);
+    try {
+      await new Promise(r => setTimeout(r, 0));
+      const wb = await createStyledWorkbook();
 
-    const cleanRows = (list) => list.map(item => {
-      const { 
-        denominator, 
-        Denominator, 
-        incomingDenominator, 
-        outgoingDenominator, 
-        "Incoming Denominator": incDen, 
-        "Outgoing Denominator": outDen, 
-        ...rest 
-      } = item;
-      return rest;
-    });
-
-    // 1. Summary
-    const wsSummary = XLSX.utils.json_to_sheet(section1);
-    XLSX.utils.book_append_sheet(wb, wsSummary, "Summary KPI");
-
-    // 2. Attenders
-    const wsAttenders = XLSX.utils.json_to_sheet(cleanRows([...attenderPerformance, attenderPerformanceTotals]));
-    XLSX.utils.book_append_sheet(wb, wsAttenders, "Attender Performance");
-
-    // 3. Called For vs Source Breakdown
-    const wsCalledForVsSource = XLSX.utils.json_to_sheet(cleanRows([...calledForVsSourceBreakdown, calledForVsSourceBreakdownTotals]));
-    XLSX.utils.book_append_sheet(wb, wsCalledForVsSource, "Called For vs Source");
-
-    // 3b. Source-wise Conversions & Calls Breakdown
-    const wsSourceWise = XLSX.utils.json_to_sheet(cleanRows([...sourceWiseBreakdown, sourceWiseBreakdownTotals]));
-    XLSX.utils.book_append_sheet(wb, wsSourceWise, "Source Breakdown");
-
-    // 3c. Current Source vs Lead Origin Breakdown
-    const wsCurrentSourceVsOrigin = XLSX.utils.json_to_sheet(cleanRows([...currentSourceVsOriginBreakdown, currentSourceVsOriginBreakdownTotals]));
-    XLSX.utils.book_append_sheet(wb, wsCurrentSourceVsOrigin, "Source vs Origin");
-
-    // 4. Detailed Call Logs (Grouped by Mobile Number: consecutive rows per number, chronological history)
-    const detailedLogs = [...allAttempts]
-      .sort((a, b) => {
-        const phoneA = (a.contactPhone || "").trim();
-        const phoneB = (b.contactPhone || "").trim();
-        if (phoneA !== phoneB) {
-          return phoneA.localeCompare(phoneB);
+      const cleanRows = (list, stripInactiveSourceCol = false) => list.map(item => {
+        const { 
+          denominator, 
+          Denominator, 
+          incomingDenominator, 
+          outgoingDenominator, 
+          "Incoming Denominator": incDen, 
+          "Outgoing Denominator": outDen,
+          _attempts,
+          _registrations,
+          rawTotalRate,
+          rawIncomingRate,
+          rawOutgoingRate,
+          ...rest 
+        } = item;
+        if (stripInactiveSourceCol) {
+          if (sourceDimension === "leadOrigin") {
+            delete rest["Source"];
+          } else {
+            delete rest["Lead Origin"];
+          }
         }
-        return (a.timestamp?.getTime() || 0) - (b.timestamp?.getTime() || 0);
-      })
-      .map(att => ({
-        "Date": att.timestamp ? att.timestamp.toISOString().split("T")[0] : "",
-        "Time": att.timestamp ? att.timestamp.toLocaleTimeString("en-IN") : "",
-        "Name": att.contactName || "",
-        "Mobile Number": att.contactPhone || "",
-        "City": att.contactCity || "",
-        "Khoji Type": att.Khoji || "",
-        "Called For": att.calledFor || "",
-        "Source": att.source || "",
-        "Status": att.status || "",
-        "Calls Done": att.totalContactCalls || 1,
-        "Attender": att.attenderName || "",
-        "Call Type": att.callType || "",
-        "Remark": att.remark || ""
-      }));
-    const wsDetailedLogs = XLSX.utils.json_to_sheet(detailedLogs);
-    XLSX.utils.book_append_sheet(wb, wsDetailedLogs, "Detailed Call Logs");
+        return rest;
+      });
 
-    // 5. Previous Program Pending Leads
-    const prevPendingLogs = (callLogs || [])
-      .filter(log => {
-        const stage = getCanonicalStatus(log.pipelineStage || log.stage);
-        return stage === "Previous Program Pending" || log.pipelineStage === "Previous Program Pending";
-      })
-      .map(log => ({
-        "Name": getContactName(log),
-        "Phone": getContactPhone(log),
-        "City": getContactCity(log),
-        "Khoji": getContactKhoji(log),
-        "Target Program (Called For)": log["Called For"] || log.calledFor || log.called_for || log.programName || "—",
-        "Source": log.Source || log.source || "—",
-        "Pending Previous Program": log.previousProgram || log.Source || log.source || "Unspecified",
-        "Attender": log.attenderName || log.assignedTo || "Unassigned",
-        "Last Called": log.lastCalledAt ? new Date(log.lastCalledAt).toISOString().split("T")[0] : "—"
-      }));
+      // 1. Section 1: General KPIs Summary (includes Date Range + top KPI cards + section1)
+      const summaryRows = [
+        { metric: "Date Range", value: `${startDate || "Start"} to ${endDate || "End"}` },
+        { metric: "Average Daily Calls", value: metrics.avgCallsPerDay },
+        { metric: "Busiest Day Peak", value: metrics.highestCallDay },
+        ...section1
+      ];
+      appendSectionSheet(wb, "Sec 1 General KPIs Summary", "Section 1: General KPIs Summary", summaryRows);
 
-    if (prevPendingLogs.length > 0) {
-      const wsPrevPending = XLSX.utils.json_to_sheet(prevPendingLogs);
-      XLSX.utils.book_append_sheet(wb, wsPrevPending, "Previous Program Pending");
+      // 2. Section 2: Called For vs Source Incoming & Outgoing Breakdown
+      appendSectionSheet(
+        wb,
+        "Sec 2 Called For vs Source",
+        "Section 2: Called For vs Source Incoming & Outgoing Breakdown",
+        calledForVsSourceBreakdown.length > 0 ? cleanRows([...calledForVsSourceBreakdown, calledForVsSourceBreakdownTotals], true) : []
+      );
+
+      // 3. Section 3: Source-wise Conversions & Calls Breakdown
+      appendSectionSheet(
+        wb,
+        "Sec 3 Source-wise Breakdown",
+        "Section 3: Source-wise Conversions & Calls Breakdown",
+        sourceWiseBreakdown.length > 0 ? cleanRows([...sourceWiseBreakdown, sourceWiseBreakdownTotals], true) : []
+      );
+
+      // 4. Section 4: Current Source vs Lead Origin Breakdown
+      appendSectionSheet(
+        wb,
+        "Sec 4 Source vs Lead Origin",
+        "Section 4: Current Source vs Lead Origin Breakdown",
+        currentSourceVsOriginBreakdown.length > 0 ? cleanRows([...currentSourceVsOriginBreakdown, currentSourceVsOriginBreakdownTotals]) : []
+      );
+
+      // 5. Attender Productivity Leaderboard
+      appendSectionSheet(
+        wb,
+        "Attender Leaderboard",
+        "Attender Productivity Leaderboard",
+        attenderPerformance.length > 0 ? cleanRows([...attenderPerformance, attenderPerformanceTotals]) : []
+      );
+
+      // 6. Registered & Converted Leads list
+      const regRows = conversionsList.map(c => {
+        const dateStr = c.timestamp instanceof Date && !isNaN(c.timestamp.getTime())
+          ? c.timestamp.toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })
+          : "N/A";
+        const rawType = String(c.callType || c.callDirection || c.type || c.direction || "").toLowerCase().trim();
+        const isInc = rawType === "incoming" || rawType === "in" || rawType.includes("incoming") || rawType.includes("inbound");
+
+        return {
+          "Name": c.contactName || "Unnamed",
+          "Phone": c.contactPhone || "No Phone",
+          "Khoji Type": getContactKhoji(c),
+          "Registration Type": c.isGroupMember ? "Group Member" : "Primary",
+          "Primary Contact": c.isGroupMember ? (c.primaryContactName || "") : "",
+          "Lead Owner": c.leadOwnerName || c.attenderName || "",
+          "Shared Conversion": c.isSharedConversion ? "Shared" : "Direct",
+          "Converted By": c.convertedBy || c.convertingAttenderName || (c.isSharedConversion ? "Team" : (c.attenderName || "")),
+          "Program": c.programName || "",
+          "Tags": Array.isArray(c.contactTags) ? c.contactTags.join(", ") : "",
+          "Call Type": isInc ? "Incoming (Inc)" : "Outgoing (Out)",
+          "Lead Origin": sanitizeSource(c.leadOrigin, "Unspecified"),
+          "Current Source": sanitizeSource(c.source, "Unspecified"),
+          "Called For": sanitizeCalledFor(c.calledFor, "Unspecified"),
+          "Date & Time": dateStr,
+          "Remarks": c.remark || ""
+        };
+      });
+      appendSectionSheet(wb, "Registered & Converted Leads", `Registered & Converted Leads list (${regRows.length})`, regRows);
+
+      // 7. Detailed Call Logs
+      const detailedLogs = [...allAttempts]
+        .sort((a, b) => {
+          const phoneA = (a.contactPhone || "").trim();
+          const phoneB = (b.contactPhone || "").trim();
+          if (phoneA !== phoneB) {
+            return phoneA.localeCompare(phoneB);
+          }
+          return (a.timestamp?.getTime() || 0) - (b.timestamp?.getTime() || 0);
+        })
+        .map(att => ({
+          "Date": att.timestamp ? getLocalDateStr(att.timestamp) : "",
+          "Time": att.timestamp ? att.timestamp.toLocaleTimeString("en-IN") : "",
+          "Name": att.contactName || "",
+          "Mobile Number": att.contactPhone || "",
+          "City": att.contactCity || "",
+          "Khoji Type": att.Khoji || "",
+          "Called For": att.calledFor || "",
+          "Lead Origin": att.leadOrigin || "",
+          "Current Source": att.source || "",
+          "Call Purpose": String(att.callPurpose || att.purpose || "SALES").toUpperCase(),
+          "Status": att.status || "",
+          "Pipeline Stage": att.pipelineStage || att.stage || "",
+          "Calls Done": att.totalContactCalls || 1,
+          "Attender": att.attenderName || "",
+          "Call Type": att.callType || "",
+          "Remark": att.remark || ""
+        }));
+      appendSectionSheet(wb, "Detailed Call Logs", "Detailed Call Logs", detailedLogs);
+
+      // 8. Previous Program Pending
+      const prevPendingLogs = (callLogs || [])
+        .filter(log => {
+          const stage = getCanonicalStage(log);
+          return stage === "Previous Program Pending" || log.pipelineStage === "Previous Program Pending";
+        })
+        .map(log => ({
+          "Name": getContactName(log),
+          "Phone": getContactPhone(log),
+          "City": getContactCity(log),
+          "Khoji": getContactKhoji(log),
+          "Target Program (Called For)": log["Called For"] || log.calledFor || log.called_for || log.programName || "—",
+          "Lead Origin": sanitizeSource(getContactLeadOrigin(log), "—"),
+          "Current Source": log.Source || log.source || "—",
+          "Pending Previous Program": log.previousProgram || log.Source || log.source || "Unspecified",
+          "Attender": log.attenderName || log.assignedTo || "Unassigned",
+          "Last Called": log.lastCalledAt ? getLocalDateStr(new Date(log.lastCalledAt)) : "—"
+        }));
+      appendSectionSheet(wb, "Previous Program Pending", "Previous Program Pending", prevPendingLogs);
+
+      // Write file
+      const startStr = startDate ? startDate.replace(/-/g, "") : "start";
+      const endStr = endDate ? endDate.replace(/-/g, "") : "end";
+      await downloadStyledWorkbook(wb, `CallCenter_Report_${startStr}_to_${endStr}.xlsx`);
+      toast.success("Excel analytics report downloaded successfully!");
+    } catch (err) {
+      console.error("Report export failed:", err);
+      toast.error("Failed to export report.");
+    } finally {
+      setIsExporting(false);
     }
-
-
-
-    // Write file
-    const startStr = startDate ? startDate.replace(/-/g, "") : "start";
-    const endStr = endDate ? endDate.replace(/-/g, "") : "end";
-    XLSX.writeFile(wb, `CallCenter_Report_${startStr}_to_${endStr}.xlsx`);
-    toast.success("Excel analytics report downloaded successfully!");
   };
 
   const activeFilters = selectedLeadOrigins.length + selectedProgramIds.length + selectedAttenderIds.length + selectedSources.length + selectedCalledFors.length + selectedStatuses.length + selectedCallTypes.length + selectedKhojiStatuses.length + selectedCallPurposes.length;
@@ -2171,10 +2240,11 @@ export default function MonthlyReportTab({
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={handleExport}
-            disabled={!allAttempts.length}
+            disabled={isExporting || (!allAttempts.length && !programRegistrationsList.length)}
             className="flex items-center gap-1.5 h-8 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs rounded-md transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
           >
-            <Download size={14} /> Export Excel Workbook
+            {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+            {isExporting ? "Exporting..." : "Export Excel Workbook"}
           </button>
         </div>
       </div>

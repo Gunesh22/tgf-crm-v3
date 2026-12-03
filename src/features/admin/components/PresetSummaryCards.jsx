@@ -5,6 +5,7 @@ import {
   CheckCircle2, 
   Eye, 
   Download, 
+  Loader2,
   X, 
   ArrowUpRight, 
   Search, 
@@ -14,9 +15,9 @@ import {
   Calendar,
   Filter
 } from "lucide-react";
-import * as XLSX from "xlsx";
 import { evaluatePresetSummary } from "../../../utils/presetEngine.js";
 import { determineCallType } from "../../../utils/registrationEngine.js";
+import { createStyledWorkbook, downloadStyledWorkbook, appendSectionSheet } from "../utils.jsx";
 
 export function PresetSummaryCards({
   activePreset,
@@ -57,32 +58,40 @@ export function PresetSummaryCards({
 
   const modalContacts = getModalContacts();
 
+  const [isExporting, setIsExporting] = useState(false);
+
   // Export matching preset contacts to Excel (.xlsx)
-  const handleExportExcel = () => {
-    if (summary.matchingContacts.length === 0) return;
+  const handleExportExcel = async () => {
+    if (isExporting || summary.matchingContacts.length === 0) return;
 
-    const data = summary.matchingContacts.map((c, idx) => {
-      const callDir = determineCallType(c, c);
-      return {
-        "S.No": idx + 1,
-        "Lead Name": c.Name || c.name || "N/A",
-        "Phone": c.Phone || c.phone || "N/A",
-        "Original Source": c.leadOrigin || c.original_source || c.originalSource || c.Source || c.source || "N/A",
-        "Called For Program": c["Called For"] || c.calledFor || c.programName || "N/A",
-        "Pipeline Stage": c.status || c.pipelineStage || "N/A",
-        "Call Attempts": c.attemptCount || (c.history ? c.history.length : 0),
-        "Call Direction": callDir === "incoming" ? "Incoming (In)" : "Outgoing (Out)",
-        "Assigned Owner": Array.isArray(c.assignedTo) ? c.assignedTo.join(", ") : (c.leadOwner || "Unassigned"),
-        "Registration Date": c.registeredAt ? new Date(c.registeredAt).toLocaleDateString("en-IN") : "N/A"
-      };
-    });
+    setIsExporting(true);
+    try {
+      await new Promise(r => setTimeout(r, 0));
+      const data = summary.matchingContacts.map((c, idx) => {
+        const callDir = determineCallType(c, c);
+        return {
+          "S.No": idx + 1,
+          "Lead Name": c.Name || c.name || "N/A",
+          "Phone": c.Phone || c.phone || "N/A",
+          "Original Source": c.leadOrigin || c.original_source || c.originalSource || c.Source || c.source || "N/A",
+          "Called For Program": c["Called For"] || c.calledFor || c.programName || "N/A",
+          "Pipeline Stage": c.status || c.pipelineStage || "N/A",
+          "Call Attempts": c.attemptCount || (c.history ? c.history.length : 0),
+          "Call Direction": callDir === "incoming" ? "Incoming (In)" : "Outgoing (Out)",
+          "Assigned Owner": Array.isArray(c.assignedTo) ? c.assignedTo.join(", ") : (c.leadOwner || "Unassigned"),
+          "Registration Date": c.registeredAt ? new Date(c.registeredAt).toLocaleDateString("en-IN") : "N/A"
+        };
+      });
 
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, activePreset.title.substring(0, 30));
-    
-    const fileName = `${activePreset.title.replace(/[^a-zA-Z0-9]/g, "_")}_Export.xlsx`;
-    XLSX.writeFile(workbook, fileName);
+      const wb = await createStyledWorkbook();
+      appendSectionSheet(wb, activePreset.title.substring(0, 30), activePreset.title, data);
+      const fileName = `${activePreset.title.replace(/[^a-zA-Z0-9]/g, "_")}_Export.xlsx`;
+      await downloadStyledWorkbook(wb, fileName);
+    } catch (err) {
+      console.error("Preset export failed:", err);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -112,10 +121,11 @@ export function PresetSummaryCards({
 
           <button
             onClick={handleExportExcel}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-200 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 rounded-lg transition-all cursor-pointer"
+            disabled={isExporting}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-200 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 rounded-lg transition-all cursor-pointer disabled:opacity-50"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export Excel</span>
+            {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            <span>{isExporting ? "Exporting..." : "Export Excel"}</span>
           </button>
 
           <button
@@ -216,10 +226,11 @@ export function PresetSummaryCards({
               <div className="flex items-center gap-3">
                 <button
                   onClick={handleExportExcel}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-200 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 rounded-xl transition-all cursor-pointer"
+                  disabled={isExporting}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-200 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 rounded-xl transition-all cursor-pointer disabled:opacity-50"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Export Excel</span>
+                  {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  <span>{isExporting ? "Exporting..." : "Export Excel"}</span>
                 </button>
                 <button
                   onClick={() => setShowModal(false)}

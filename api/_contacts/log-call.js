@@ -506,6 +506,7 @@ export async function executeLogCall(db, payload) {
         contactStrId,
         primaryName: existingContact.Name || existingContact.name || rootUpdates.Name || '',
         phone: existingContact.Phone || existingContact.phone || rootUpdates.Phone || '',
+        khoji: rootUpdates.Khoji || rootUpdates.khoji || existingContact.Khoji || existingContact.khoji || '',
         cleanRegCalledFor,
         regCalledForKey,
         cleanAttenderId,

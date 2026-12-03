@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast";
-import * as XLSX from "xlsx";
 import {
-  Download, Calendar, TrendingUp, UserCheck, Smile, Info, Search, X, ChevronDown, Check, ChevronRight, RotateCw
+  Download, Loader2, Calendar, TrendingUp, UserCheck, Smile, Info, Search, X, ChevronDown, Check, ChevronRight, RotateCw
 } from "lucide-react";
-import { CONNECTED_STATUSES, getContactKhoji, renderVal, getContactLeadOrigin, getContactSource, getCanonicalRegistrations, sanitizeSource } from "../utils.jsx";
+import { CONNECTED_STATUSES, getContactKhoji, renderVal, getContactLeadOrigin, getContactSource, getCanonicalRegistrations, sanitizeSource, appendSectionSheet, createStyledWorkbook, downloadStyledWorkbook } from "../utils.jsx";
 import { getProgramOwnerFromContact, isUseProgramOwnersEnabled } from "../../../utils/registrationEngine.js";
 import { GroupMemberBadge, GroupViaLabel, getGroupRowClass } from "../../../components/ui/GroupMemberBadge.jsx";
 
@@ -314,6 +313,7 @@ export default function AbhivyaktiTab({
   const [selectedLeadOrigins, setSelectedLeadOrigins] = useState([]);
   const [sourceDimension, setSourceDimension] = useState("currentSource");
   const [selectedAttenders, setSelectedAttenders] = useState([]);
+  const [isExporting, setIsExporting] = useState(false);
 
   const getMonthBounds = (mKey) => {
     if (!mKey || mKey === 'ALL') return null;
@@ -825,89 +825,140 @@ export default function AbhivyaktiTab({
     return Array.from(attenderMap.values());
   }, [calledForAttenderBreakdown]);
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    if (isExporting) return;
     if (!filteredRegistrations.length) {
       toast.error("No registration data to export.");
       return;
     }
-    const wb = XLSX.utils.book_new();
+    setIsExporting(true);
+    try {
+      await new Promise(r => setTimeout(r, 0));
+      const wb = await createStyledWorkbook();
 
-    // 1. Raw Data
-    const rows = filteredRegistrations.map(r => {
-      const nameVal = r.Name || r.name || "Unknown";
-      const phoneVal = r.Phone || r.phone || "";
-      const mobileVal = r.Mobile || r.mobile || "";
-      const attenderVal = getRegistrationPrimaryAttender(r);
-      const calledForVal = r.calledFor || r["Called For"] || "";
-      const khojiVal = getContactKhoji(r) || "No";
-      const sourceVal = r.conversionSource || r.Source || r.source || "";
-      const callTypeVal = r.callType || "";
+      // 1. KPI Summary
+      const summaryRows = [
+        { metric: "Date Range", value: `${dateFrom || "All"} to ${dateTo || "All"}` },
+        { metric: "Highest Peak Day", value: metrics.highestDay },
+        ...section1
+      ];
+      appendSectionSheet(wb, "KPI Summary", "Abhivyakti Registration Analytics — KPI Summary", summaryRows);
 
-      return {
-        "Name": nameVal,
-        "Phone Number": phoneVal,
-        "Mobile Number": mobileVal,
-        "Attender Name": attenderVal,
-        "Shared Status": r.isSharedConversion ? "Shared" : "Direct",
-        "Lead Owner": r.leadOwnerName || attenderVal,
-        "Converted By": r.convertedBy || r.convertingAttenderName || (r.isSharedConversion ? "Team" : attenderVal),
-        "Called For": calledForVal,
-        "Khoji Type": khojiVal,
-        "Source": sourceVal,
-        "Call Type": callTypeVal
-      };
-    });
-    const wsRaw = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, wsRaw, "Registrations List");
+      // 2. Attender Assisted Conversions
+      appendSectionSheet(
+        wb,
+        "Attender Assisted Conversions",
+        "Attender Assisted Conversions",
+        attenderPerformance.length > 0 ? [...attenderPerformance, attenderPerformanceTotals] : []
+      );
 
-    // 2. Summary
-    const wsSummary = XLSX.utils.json_to_sheet(section1);
-    XLSX.utils.book_append_sheet(wb, wsSummary, "Summary KPI");
-
-    // 3. Source Breakdown
-    const wsSource = XLSX.utils.json_to_sheet(sourceBreakdown);
-    XLSX.utils.book_append_sheet(wb, wsSource, "Source Distribution");
-
-    // 4. Day-wise Timeline
-    const wsDay = XLSX.utils.json_to_sheet([...dayWiseTimeline, dayWiseTotals]);
-    XLSX.utils.book_append_sheet(wb, wsDay, "Day-wise Timeline");
-
-    // 5. Attender performance
-    const wsAttenders = XLSX.utils.json_to_sheet([...attenderPerformance, attenderPerformanceTotals]);
-    XLSX.utils.book_append_sheet(wb, wsAttenders, "Attender Breakdown");
-
-    // 6. Called For & Attender Breakdown (With Attender Subtotals)
-    const calledForAttenderExportRows = [];
-    groupedCalledForAttender.forEach(group => {
-      group.rows.forEach(r => {
-        calledForAttenderExportRows.push({ ...r });
-      });
-      calledForAttenderExportRows.push({
-        "Converted By (Attender)": `Total for ${group.attenderName}`,
-        "Called For": "",
-        "Khoji Type": "",
-        "Incoming Conversions": group.totalIncoming,
-        "Outgoing Conversions": group.totalOutgoing,
-        "Total Conversions": group.totalConversions
-      });
-    });
-    calledForAttenderExportRows.push({ ...calledForAttenderTotals });
-
-    const wsCalledForAttender = XLSX.utils.json_to_sheet(calledForAttenderExportRows);
-    XLSX.utils.book_append_sheet(wb, wsCalledForAttender, "Called For & Attender");
-
-    // 7. Team Assists Sheet
-    if (sharedConversionsBreakdown.length > 0) {
-      const wsShared = XLSX.utils.json_to_sheet(sharedConversionsBreakdown.map(item => ({
+      // 3. Shared Conversions & Team Assists
+      const sharedRows = sharedConversionsBreakdown.map(item => ({
         "Assisting Attender (Final Call)": item.assistant,
         "Primary Lead Owner (Nurturer)": item.primaryOwner,
         "Shared Registrations Finalized": item.count
-      })));
-      XLSX.utils.book_append_sheet(wb, wsShared, "Team Assists");
-    }
+      }));
+      appendSectionSheet(wb, "Shared Conversions & Assists", "Shared Conversions & Team Assists", sharedRows);
 
-    XLSX.writeFile(wb, `Abhivyakti_RegistrationsReport_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    toast.success("Abhivyakti report downloaded successfully!");
+      // 4. Conversions by Called For & Attender
+      const calledForAttenderExportRows = [];
+      groupedCalledForAttender.forEach(group => {
+        group.rows.forEach(r => {
+          calledForAttenderExportRows.push({ ...r });
+        });
+        calledForAttenderExportRows.push({
+          "Converted By (Attender)": `Total for ${group.attenderName}`,
+          "Called For": "",
+          "Khoji Type": "",
+          "Incoming Conversions": group.totalIncoming,
+          "Outgoing Conversions": group.totalOutgoing,
+          "Total Conversions": group.totalConversions
+        });
+      });
+      if (calledForAttenderExportRows.length > 0) {
+        calledForAttenderExportRows.push({ ...calledForAttenderTotals });
+      }
+      appendSectionSheet(wb, "Called For & Attender", "Conversions by Called For & Attender", calledForAttenderExportRows);
+
+      // 5. Registrations Table List
+      const rows = filteredRegistrations.map(r => {
+        const nameVal =
+          r.Name ||
+          r.name ||
+          r["Contact Name"] ||
+          r.contactName ||
+          r.contact_name ||
+          r["Full Name"] ||
+          r.fullName ||
+          r.full_name ||
+          r["First Name"] ||
+          r.first_name ||
+          (Array.isArray(r.history) && r.history[0]?.name) ||
+          "Unknown";
+        const phoneVal = r.Phone || r.phone || r["Phone Number"] || r.phoneNumber || r.normalizedPhone || "";
+        const mobileVal = r.Mobile || r.mobile || r["Mobile Number"] || r.mobileNumber || r.normalizedMobile || "";
+        const attenderVal = getRegistrationPrimaryAttender(r);
+        const calledForVal = r.calledFor || r["Called For"] || "";
+        const khojiVal = getContactKhoji(r);
+        const leadOriginVal = sanitizeSource(r.leadOrigin || getContactLeadOrigin(r), "—");
+        const sourceVal = sanitizeSource(r.conversionSource || r.Source || r.source, "—");
+        const callTypeVal = r.callType || "";
+        const regDate = parseDate(r.registeredAt) || parseDate(r.createdAt);
+
+        return {
+          "Name": nameVal,
+          "Phone Number": phoneVal,
+          "Mobile Number": mobileVal,
+          "Registration Type": r.isGroupMember ? "Group Member" : "Primary",
+          "Primary Contact": r.isGroupMember ? (r.primaryContactName || "") : "",
+          "Lead Owner (Attender)": r.leadOwnerName || attenderVal,
+          "Shared Conversion": r.isSharedConversion ? "Shared" : "Direct",
+          "Converted By": r.convertedBy || r.convertingAttenderName || (r.isSharedConversion ? "Team" : attenderVal),
+          "Called For": calledForVal,
+          "Khoji Type": khojiVal,
+          "Lead Origin": leadOriginVal,
+          "Current Source": sourceVal,
+          "Call Type": callTypeVal,
+          "Registered Date": regDate ? regDate.toLocaleDateString("en-IN") : ""
+        };
+      });
+      appendSectionSheet(wb, "Registrations Table List", `Registrations Table List (${rows.length})`, rows);
+
+      // 6. Current Source & Lead Origin Distribution + Day-wise Timeline
+      const buildSrcRows = (dim, label) => {
+        const m = {};
+        let tot = 0;
+        filteredRegistrations.forEach(r => {
+          const rawSrc = dim === "leadOrigin"
+            ? (r.leadOrigin || getContactLeadOrigin(r))
+            : (r.conversionSource || r.Source || r.source);
+          const src = sanitizeSource(rawSrc, "Unspecified");
+          m[src] = (m[src] || 0) + 1;
+          tot++;
+        });
+        return Object.entries(m).map(([src, count]) => ({
+          [label]: src,
+          "Count": count,
+          "Percentage (%)": tot ? `${((count / tot) * 100).toFixed(1)}%` : "0.0%"
+        })).sort((a, b) => b.Count - a.Count);
+      };
+      appendSectionSheet(wb, "Current Source Distribution", "Current Source Distribution", buildSrcRows("currentSource", "Current Source"));
+      appendSectionSheet(wb, "Lead Origin Distribution", "Lead Origin Distribution", buildSrcRows("leadOrigin", "Lead Origin"));
+      appendSectionSheet(
+        wb,
+        "Day-wise Timeline",
+        "Day-wise Timeline",
+        dayWiseTimeline.length > 0 ? [...dayWiseTimeline, dayWiseTotals] : []
+      );
+
+      await downloadStyledWorkbook(wb, `Abhivyakti_RegistrationsReport_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      toast.success("Abhivyakti report downloaded successfully!");
+    } catch (err) {
+      console.error("Abhivyakti export failed:", err);
+      toast.error("Failed to export workbook.");
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -941,10 +992,11 @@ export default function AbhivyaktiTab({
           <button
             type="button"
             onClick={handleExport}
-            disabled={!filteredRegistrations.length}
+            disabled={isExporting || !filteredRegistrations.length}
             className="flex items-center gap-1.5 h-8 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-md transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
           >
-            <Download size={13} /> Export Workbook
+            {isExporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+            {isExporting ? "Exporting..." : "Export Excel Workbook"}
           </button>
         </div>
       </div>
