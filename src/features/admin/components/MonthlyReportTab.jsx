@@ -9,6 +9,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend
 } from "recharts";
 import { CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, parseTimestamp, getCanonicalStatus, getContactPhone, getContactName, getContactCity, getContactKhoji, renderVal, classifyCallStatus, getCanonicalPhysicalCalls, getLocalDateStr, getCanonicalRegistrations, getContactLeadOrigin, getContactSource, isCallTypeOrInvalidProgram, sanitizeCalledFor, isCallTypeOrInvalidSource, sanitizeSource, getCanonicalStage, appendSectionSheet, createStyledWorkbook, downloadStyledWorkbook } from "../utils.jsx";
+import { buildAttenderMasterReportData, appendPerAttenderSheets } from "../utils/attenderReportExport.js";
 import { isKhojiAffirmative, isKhojiNegative, resolveLeadOriginOptions, resolveCurrentSourceOptions } from "../../attender/utils.js";
 import { getAllPresets } from "../../../utils/presetEngine.js";
 import { determineCallType } from "../../../utils/registrationEngine.js";
@@ -2312,6 +2313,22 @@ export default function MonthlyReportTab({
           "Last Called": log.lastCalledAt ? getLocalDateStr(new Date(log.lastCalledAt)) : "—"
         }));
       appendSectionSheet(wb, "Previous Program Pending", "Previous Program Pending", prevPendingLogs);
+
+      // 9. Per-Attender Sheets (one sheet per attender with > 0 calls)
+      const attenderMaster = buildAttenderMasterReportData({
+        allAttempts,
+        programRegistrationsList,
+        attenders,
+        getCallPurposeBucket,
+        classifyCallStatus,
+        sanitizeSource,
+        sanitizeCalledFor
+      });
+      appendPerAttenderSheets(wb, {
+        startDate,
+        endDate,
+        attenderSheets: attenderMaster.attenderSheets
+      });
 
       // Write file
       const startStr = startDate ? startDate.replace(/-/g, "") : "start";
