@@ -915,9 +915,13 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
         if (relProg && isStatusRegDone(relStatus) && !isRawIdString(relProg)) {
           const k = String(relProg).trim().toLowerCase().replace(/[\s_-]+/g, '');
           if (k) {
+            const explicitRelDate = typeof rel === 'object'
+              ? (rel.registeredAt || rel.updatedAt || rel.createdAt)
+              : null;
             programMap.set(k, {
               rawCalledFor: relProg,
-              date: (typeof rel === 'object' && rel.registeredAt) || c.registeredAt || (typeof rel === 'object' && rel.createdAt) || c.createdAt
+              date: explicitRelDate || c.registeredAt || c.createdAt,
+              hasExplicitRegDate: Boolean(explicitRelDate),
             });
           }
         }
@@ -931,10 +935,12 @@ export function getCanonicalRegistrations(registrations = [], contacts = [], fil
         const hStatus = String(h.status || h.callStatus || h.purposeOutcome || (h.pipelineStage !== 'Existing Alumni' ? h.pipelineStage : '') || '').trim();
         if (hProg && isStatusRegDone(hStatus) && !isRawIdString(hProg)) {
           const k = hProg.toLowerCase().replace(/[\s_-]+/g, '');
-          if (k && !programMap.has(k)) {
+          const hDate = h.timestamp || h.date || h.createdAt;
+          if (k && (!programMap.has(k) || (!programMap.get(k).hasExplicitRegDate && hDate))) {
             programMap.set(k, {
               rawCalledFor: hProg,
-              date: h.timestamp || h.date || h.createdAt || c.registeredAt || c.createdAt
+              date: hDate || c.registeredAt || c.createdAt,
+              hasExplicitRegDate: Boolean(hDate),
             });
           }
         }

@@ -165,21 +165,9 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
     });
   }, [callLogs, selectedMonth]);
 
-  const monthRegistrations = useMemo(() => {
-    if (!selectedMonth || selectedMonth === "ALL") return registrations;
-    const [y, m] = selectedMonth.split("-").map(v => parseInt(v, 10));
-    if (!y || !m) return registrations;
-    const startMs = Date.UTC(y, m - 1, 1, 0, 0, 0);
-    const endMs = Date.UTC(y, m, 0, 23, 59, 59, 999);
-    return registrations.filter(r => {
-      if (r.monthKey === selectedMonth) return true;
-      return (
-        matchesSelectedMonth(r.registeredAt, selectedMonth, startMs, endMs) ||
-        matchesSelectedMonth(r.evidence?.timestamp, selectedMonth, startMs, endMs) ||
-        matchesSelectedMonth(r.createdAt, selectedMonth, startMs, endMs)
-      );
-    });
-  }, [registrations, selectedMonth]);
+  // Pass full `registrations` (not month-sliced) to tabs so `getCanonicalRegistrations`
+  // can deduplicate against authoritative registration records in other months and never
+  // re-synthesize a future-month registration onto an earlier-month call date.
 
   const loadAll = async () => {
     try {
@@ -374,7 +362,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
                   attenders={attenders}
                   settingsOptions={settingsOptions}
                   callLogs={monthCallLogs}
-                  registrations={monthRegistrations}
+                  registrations={registrations}
                   callLogsLoading={callLogsLoading}
                   selectedMonth={selectedMonth}
                   setSelectedMonth={setSelectedMonth}
@@ -384,7 +372,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               {activeTab === "call-intelligence" && (
                 <CallIntelligenceTab
                   callLogs={monthCallLogs}
-                  registrations={monthRegistrations}
+                  registrations={registrations}
                   programs={programs}
                   attenders={attenders}
                   settingsOptions={settingsOptions}
@@ -405,7 +393,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               {activeTab === "pipeline-calls" && (
                 <PipelineCallsTab
                   callLogs={monthCallLogs}
-                  registrations={monthRegistrations}
+                  registrations={registrations}
                   programs={programs}
                   attenders={attenders}
                   settingsOptions={settingsOptions}
@@ -436,7 +424,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
                     attenders={attenders}
                     settingsOptions={settingsOptions}
                     callLogs={monthCallLogs}
-                    registrations={monthRegistrations}
+                    registrations={registrations}
                     selectedMonth={selectedMonth}
                     setSelectedMonth={setSelectedMonth}
                   />
@@ -448,7 +436,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
               {activeTab === "data-entry" && <DataEntryTab attenders={attenders} onReloadAttenders={refreshAll} />}
               {activeTab === "abhivyakti" && (
                 <AbhivyaktiTab
-                  registrations={monthRegistrations}
+                  registrations={registrations}
                   callLogs={monthCallLogs}
                   loading={registrationsLoading || callLogsLoading}
                   selectedMonth={selectedMonth}

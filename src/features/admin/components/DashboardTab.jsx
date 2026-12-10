@@ -553,7 +553,7 @@ export default function DashboardTab({
 
   // CANONICAL REGISTRATION DERIVATIONS (SINGLE SOURCE OF TRUTH)
   const programRegistrationsList = useMemo(() => {
-    const list = getCanonicalRegistrations(registrations, callLogs, {
+    return getCanonicalRegistrations(registrations, callLogs, {
       startDate: dateFrom,
       endDate: dateTo,
       selectedAttenderIds,
@@ -562,26 +562,6 @@ export default function DashboardTab({
       selectedLeadOrigins,
       selectedCalledFors
     });
-
-    return list
-      .map(reg => {
-        const trueDate = getTrueRegistrationDate(reg);
-        return {
-          ...reg,
-          registeredAt: trueDate || reg.registeredAt,
-          timestamp: trueDate || reg.timestamp,
-        };
-      })
-      .filter(reg => {
-        if (!dateFrom && !dateTo) return true;
-        const rawDate = reg.registeredAt || reg.timestamp;
-        if (!rawDate) return false;
-        const parsed = parseTimestamp(rawDate);
-        if (!parsed || isNaN(parsed.getTime())) return false;
-        const localStr = getLocalDateStr(parsed);
-        const isLocalMatch = (!dateFrom || localStr >= dateFrom) && (!dateTo || localStr <= dateTo);
-        return isLocalMatch;
-      });
   }, [registrations, callLogs, dateFrom, dateTo, selectedAttenderIds, selectedProgramIds, selectedSources, selectedLeadOrigins, selectedCalledFors]);
 
 

@@ -814,7 +814,7 @@ export default function MonthlyReportTab({
   }, [callLogs, allAttempts]);
 
   const programRegistrationsList = React.useMemo(() => {
-    const list = getCanonicalRegistrations(registrations, callLogs, {
+    return getCanonicalRegistrations(registrations, callLogs, {
       startDate,
       endDate,
       selectedAttenderIds,
@@ -822,16 +822,6 @@ export default function MonthlyReportTab({
       selectedSources,
       selectedLeadOrigins,
       selectedCalledFors
-    });
-    if (!startDate && !endDate) return list;
-    return list.filter(reg => {
-      const rawDate = reg.evidence?.timestamp || reg.registeredAt || reg.createdAt || reg.timestamp || reg.date;
-      if (!rawDate) return false;
-      const parsed = parseTimestamp(rawDate);
-      if (!parsed || isNaN(parsed.getTime())) return false;
-      const localStr = getLocalDateStr(parsed);
-      const isLocalMatch = (!startDate || localStr >= startDate) && (!endDate || localStr <= endDate);
-      return isLocalMatch;
     });
   }, [registrations, callLogs, startDate, endDate, selectedAttenderIds, selectedProgramIds, selectedSources, selectedLeadOrigins, selectedCalledFors]);
 

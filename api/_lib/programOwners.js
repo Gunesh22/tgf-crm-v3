@@ -70,6 +70,39 @@ export function resolveProgramOwnerForCall(contact = {}, calledFor = '', attende
     };
   }
 
+  // Fallback for legacy contacts missing `programOwners[calledForKey]`:
+  // scan `contact.history` chronologically for the first qualifying touch on this program
+  // so a later caller never steals ownership from an earlier attender.
+  if (Array.isArray(contact.history) && contact.history.length > 0 && calledForKey) {
+    const sortedHistory = [...contact.history].sort((a, b) => {
+      const ta = new Date(a?.timestamp || a?.createdAt || a?.date || 0).getTime() || 0;
+      const tb = new Date(b?.timestamp || b?.createdAt || b?.date || 0).getTime() || 0;
+      return ta - tb;
+    });
+    for (const h of sortedHistory) {
+      if (!h) continue;
+      const hProg = h.calledFor || h['Called For'] || h.calledForKey || h.program || '';
+      const hKey = normalizeCalledForKey(hProg);
+      if (!hKey || hKey !== calledForKey) continue;
+      if (!isQualifyingProgramForOwnership(hProg, {
+        callPurpose: h.callPurpose,
+        status: h.status,
+        callStatus: h.callStatus,
+      })) continue;
+      const hAttId = String(h.attenderId || h.callAttenderId || h.userId || '').trim();
+      if (!hAttId || hAttId === 'unknown' || hAttId === 'legacy') continue;
+      return {
+        calledForKey,
+        ownerId: hAttId,
+        ownerName: String(h.attenderName || h.callAttenderName || h.user || '').trim(),
+        assignedAt: h.timestamp || h.createdAt || h.date || undefined,
+        callSource: h.source || '',
+        isNewProgramOwner: true,
+        source: 'history_backfill',
+      };
+    }
+  }
+
   const qualifies = isQualifyingProgramForOwnership(calledFor, options);
   if (qualifies && cleanAttId) {
     return {

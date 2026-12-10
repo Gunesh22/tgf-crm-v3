@@ -403,12 +403,12 @@ export async function executeLogCall(db, payload) {
   // Set per-program owner only on FIRST qualifying interaction for this program
   if (useProgramOwners && programOwnerInfo.isNewProgramOwner && programOwnerInfo.calledForKey) {
     setPayload[`programOwners.${programOwnerInfo.calledForKey}`] = {
-      attenderId:   cleanAttenderId,
-      attenderName: cleanAttenderName || '',
+      attenderId:   programOwnerInfo.ownerId || cleanAttenderId,
+      attenderName: programOwnerInfo.ownerName || cleanAttenderName || '',
       calledFor:    targetCalledFor,
       calledForKey: programOwnerInfo.calledForKey,
-      assignedAt:   nowIso,
-      source:       currentCallSource || '',
+      assignedAt:   programOwnerInfo.assignedAt || nowIso,
+      source:       programOwnerInfo.callSource || currentCallSource || '',
     };
   }
 
