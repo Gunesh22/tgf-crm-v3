@@ -283,6 +283,19 @@ function MonthlyTable({ headers, rows, totals, formatValue, noScroll = false, on
 
 import { MultiSelect } from "../../../components/ui/MultiSelect";
 
+const getCallPurposeBucket = (c) => {
+  const purpose = String(c?.callPurpose || "").toUpperCase().trim();
+  if (purpose === "QUERY") return "QUERY";
+  if (purpose === "REMINDER") return "REMINDER";
+  if (purpose === "SALES") return "SALES";
+  const st = String(c?.status || "").toLowerCase().trim();
+  if (st === "query") return "QUERY";
+  if (st === "reminder") return "REMINDER";
+  return "SALES";
+};
+
+const isSalesCallAttempt = (c) => getCallPurposeBucket(c) === "SALES";
+
 const getConversionDenominator = (status) => {
   if (!status) return 0;
   const s = status.toLowerCase().trim();
@@ -841,7 +854,14 @@ export default function MonthlyReportTab({
       outgoingNotConnectedCalls: 0,
       incomingConversions: 0,
       outgoingConversions: 0,
+      salesCalls: 0,
+      incomingSalesCalls: 0,
+      outgoingSalesCalls: 0,
       queryCalls: 0,
+      reminderCalls: 0,
+      salesConversionRate: "0.0",
+      incomingConversionRate: "0.0",
+      outgoingConversionRate: "0.0",
     };
 
     const seenConversions = new Set();
@@ -869,8 +889,18 @@ export default function MonthlyReportTab({
         }
       }
 
-      if (c.status === "Query") {
+      const purposeBucket = getCallPurposeBucket(c);
+      if (purposeBucket === "QUERY") {
         stats.queryCalls++;
+      } else if (purposeBucket === "REMINDER") {
+        stats.reminderCalls++;
+      } else {
+        stats.salesCalls++;
+        if (isIncoming) {
+          stats.incomingSalesCalls++;
+        } else {
+          stats.outgoingSalesCalls++;
+        }
       }
       if (isIncoming) {
         stats.incomingCalls++;
@@ -906,6 +936,16 @@ export default function MonthlyReportTab({
       stats.highestCallDay = `${sorted[0][0]} (${sorted[0][1]} calls)`;
     }
 
+    stats.salesConversionRate = stats.salesCalls > 0
+      ? Math.min(100, (stats.totalConversions / stats.salesCalls) * 100).toFixed(1)
+      : "0.0";
+    stats.incomingConversionRate = stats.incomingSalesCalls > 0
+      ? Math.min(100, (stats.incomingConversions / stats.incomingSalesCalls) * 100).toFixed(1)
+      : "0.0";
+    stats.outgoingConversionRate = stats.outgoingSalesCalls > 0
+      ? Math.min(100, (stats.outgoingConversions / stats.outgoingSalesCalls) * 100).toFixed(1)
+      : "0.0";
+
     return stats;
   }, [allAttempts, programRegistrationsList]);
 
@@ -920,10 +960,17 @@ export default function MonthlyReportTab({
       { metric: "Outgoing Calls", value: metrics.outgoingCalls },
       { metric: "Outgoing Connected Calls", value: metrics.outgoingConnectedCalls },
       { metric: "Outgoing Not Connected Calls", value: metrics.outgoingNotConnectedCalls },
+      { metric: "Sales Calls", value: metrics.salesCalls },
+      { metric: "Incoming Sales Calls", value: metrics.incomingSalesCalls },
+      { metric: "Outgoing Sales Calls", value: metrics.outgoingSalesCalls },
       { metric: "Query Calls", value: metrics.queryCalls },
+      { metric: "Reminder Calls", value: metrics.reminderCalls },
       { metric: "Total Program Registrations", value: programRegistrationsList.length },
+      { metric: "Sales Conversion Rate (%)", value: `${metrics.salesConversionRate}%` },
       { metric: "Incoming Conversions (Reg.Done)", value: metrics.incomingConversions },
       { metric: "Outgoing Conversions (Reg.Done)", value: metrics.outgoingConversions },
+      { metric: "Incoming Conversion Rate (%)", value: `${metrics.incomingConversionRate}%` },
+      { metric: "Outgoing Conversion Rate (%)", value: `${metrics.outgoingConversionRate}%` },
     ];
     const totalContactsInMonth = new Set(monthFiltered.map(l => l.id)).size;
     list.push({ metric: "Unique Leads Contacted", value: totalContactsInMonth });
@@ -1085,7 +1132,10 @@ export default function MonthlyReportTab({
             source: src, 
             total: 0, 
             incoming: 0, 
-            outgoing: 0, 
+            outgoing: 0,
+            salesTotal: 0,
+            incomingSales: 0,
+            outgoingSales: 0,
             conversions: 0, 
             incomingConversions: 0, 
             outgoingConversions: 0, 
@@ -1106,6 +1156,11 @@ export default function MonthlyReportTab({
           item.incoming++;
         } else {
           item.outgoing++;
+        }
+        if (isSalesCallAttempt(c)) {
+          item.salesTotal++;
+          if (isIncoming) item.incomingSales++;
+          else item.outgoingSales++;
         }
 
         // Track unique leads by their 1st call type
@@ -1134,7 +1189,10 @@ export default function MonthlyReportTab({
           source: src, 
           total: 0, 
           incoming: 0, 
-          outgoing: 0, 
+          outgoing: 0,
+          salesTotal: 0,
+          incomingSales: 0,
+          outgoingSales: 0,
           conversions: 0, 
           incomingConversions: 0, 
           outgoingConversions: 0, 
@@ -1163,12 +1221,12 @@ export default function MonthlyReportTab({
       // Direct and intuitive Call Center conversion rate:
       // If calls = 0, conversion rate is strictly 0.0% (never 100% on 0 calls).
       // If calls > 0, (conversions / calls) * 100, capped at 100.0%.
-      const incomingRate = a.incoming > 0 
-        ? Math.min(100, (a.incomingConversions / a.incoming) * 100) 
+      const incomingRate = a.incomingSales > 0 
+        ? Math.min(100, (a.incomingConversions / a.incomingSales) * 100) 
         : 0;
 
-      const outgoingRate = a.outgoing > 0 
-        ? Math.min(100, (a.outgoingConversions / a.outgoing) * 100) 
+      const outgoingRate = a.outgoingSales > 0 
+        ? Math.min(100, (a.outgoingConversions / a.outgoingSales) * 100) 
         : 0;
 
       const srcCol = sourceDimension === "leadOrigin" ? "Lead Origin" : "Source";
@@ -1185,6 +1243,8 @@ export default function MonthlyReportTab({
         "Outgoing Conversions": a.outgoingConversions,
         "Incoming Conversion Rate (%)": `${incomingRate.toFixed(1)}%`,
         "Outgoing Conversion Rate (%)": `${outgoingRate.toFixed(1)}%`,
+        _incomingSales: a.incomingSales,
+        _outgoingSales: a.outgoingSales,
         _attempts: a.attempts || [],
         _registrations: a.registrations || []
       };
@@ -1232,6 +1292,8 @@ export default function MonthlyReportTab({
       "Incoming Conversion Rate (%)": "0.0%", 
       "Outgoing Conversion Rate (%)": "0.0%" 
     };
+    let totalIncomingSales = 0;
+    let totalOutgoingSales = 0;
     calledForVsSourceBreakdown.forEach(row => {
       totals["Total Calls"] += row["Total Calls"];
       totals["Incoming Calls"] += row["Incoming Calls"];
@@ -1239,12 +1301,14 @@ export default function MonthlyReportTab({
       totals["Total Conversions"] += row["Total Conversions"];
       totals["Incoming Conversions"] += row["Incoming Conversions"];
       totals["Outgoing Conversions"] += row["Outgoing Conversions"];
+      totalIncomingSales += row._incomingSales || 0;
+      totalOutgoingSales += row._outgoingSales || 0;
     });
-    const incomingOverallRate = totals["Incoming Calls"] > 0 
-      ? Math.min(100, (totals["Incoming Conversions"] / totals["Incoming Calls"]) * 100) 
+    const incomingOverallRate = totalIncomingSales > 0 
+      ? Math.min(100, (totals["Incoming Conversions"] / totalIncomingSales) * 100) 
       : 0;
-    const outgoingOverallRate = totals["Outgoing Calls"] > 0 
-      ? Math.min(100, (totals["Outgoing Conversions"] / totals["Outgoing Calls"]) * 100) 
+    const outgoingOverallRate = totalOutgoingSales > 0 
+      ? Math.min(100, (totals["Outgoing Conversions"] / totalOutgoingSales) * 100) 
       : 0;
     totals["Incoming Conversion Rate (%)"] = `${incomingOverallRate.toFixed(1)}%`;
     totals["Outgoing Conversion Rate (%)"] = `${outgoingOverallRate.toFixed(1)}%`;
@@ -1269,6 +1333,9 @@ export default function MonthlyReportTab({
           total: 0,
           incoming: 0,
           outgoing: 0,
+          salesTotal: 0,
+          incomingSales: 0,
+          outgoingSales: 0,
           conversions: 0,
           incomingConversions: 0,
           outgoingConversions: 0,
@@ -1289,6 +1356,11 @@ export default function MonthlyReportTab({
       } else {
         item.outgoing++;
       }
+      if (isSalesCallAttempt(c)) {
+        item.salesTotal++;
+        if (isIncoming) item.incomingSales++;
+        else item.outgoingSales++;
+      }
     });
 
     // Populate conversions directly from canonical programRegistrationsList
@@ -1306,6 +1378,9 @@ export default function MonthlyReportTab({
           total: 0,
           incoming: 0,
           outgoing: 0,
+          salesTotal: 0,
+          incomingSales: 0,
+          outgoingSales: 0,
           conversions: 0,
           incomingConversions: 0,
           outgoingConversions: 0,
@@ -1330,16 +1405,16 @@ export default function MonthlyReportTab({
     const srcCol = sourceDimension === "leadOrigin" ? "Lead Origin" : "Source";
 
     const rows = Object.values(map).map(a => {
-      const totalConvRate = a.total > 0
-        ? Math.min(100, (a.conversions / a.total) * 100)
+      const totalConvRate = a.salesTotal > 0
+        ? Math.min(100, (a.conversions / a.salesTotal) * 100)
         : 0;
 
-      const incomingRate = a.incoming > 0
-        ? Math.min(100, (a.incomingConversions / a.incoming) * 100)
+      const incomingRate = a.incomingSales > 0
+        ? Math.min(100, (a.incomingConversions / a.incomingSales) * 100)
         : 0;
 
-      const outgoingRate = a.outgoing > 0
-        ? Math.min(100, (a.outgoingConversions / a.outgoing) * 100)
+      const outgoingRate = a.outgoingSales > 0
+        ? Math.min(100, (a.outgoingConversions / a.outgoingSales) * 100)
         : 0;
 
       return {
@@ -1355,6 +1430,9 @@ export default function MonthlyReportTab({
         "Conversion Rate (%)": `${totalConvRate.toFixed(1)}%`,
         "Incoming Conversion Rate (%)": `${incomingRate.toFixed(1)}%`,
         "Outgoing Conversion Rate (%)": `${outgoingRate.toFixed(1)}%`,
+        _salesTotal: a.salesTotal,
+        _incomingSales: a.incomingSales,
+        _outgoingSales: a.outgoingSales,
         rawTotalRate: parseFloat(totalConvRate.toFixed(1)),
         rawIncomingRate: parseFloat(incomingRate.toFixed(1)),
         rawOutgoingRate: parseFloat(outgoingRate.toFixed(1)),
@@ -1394,6 +1472,9 @@ export default function MonthlyReportTab({
       _registrations: programRegistrationsList
     };
 
+    let totalSalesCalls = 0;
+    let totalIncomingSales = 0;
+    let totalOutgoingSales = 0;
     sourceWiseBreakdown.forEach(row => {
       totals["Total Calls"] += row["Total Calls"];
       totals["Incoming Calls"] += row["Incoming Calls"];
@@ -1401,18 +1482,21 @@ export default function MonthlyReportTab({
       totals["Total Conversions"] += row["Total Conversions"];
       totals["Incoming Conversions"] += row["Incoming Conversions"];
       totals["Outgoing Conversions"] += row["Outgoing Conversions"];
+      totalSalesCalls += row._salesTotal || 0;
+      totalIncomingSales += row._incomingSales || 0;
+      totalOutgoingSales += row._outgoingSales || 0;
     });
 
-    const totalConvRate = totals["Total Calls"] > 0
-      ? Math.min(100, (totals["Total Conversions"] / totals["Total Calls"]) * 100)
+    const totalConvRate = totalSalesCalls > 0
+      ? Math.min(100, (totals["Total Conversions"] / totalSalesCalls) * 100)
       : 0;
 
-    const incomingOverallRate = totals["Incoming Calls"] > 0
-      ? Math.min(100, (totals["Incoming Conversions"] / totals["Incoming Calls"]) * 100)
+    const incomingOverallRate = totalIncomingSales > 0
+      ? Math.min(100, (totals["Incoming Conversions"] / totalIncomingSales) * 100)
       : 0;
 
-    const outgoingOverallRate = totals["Outgoing Calls"] > 0
-      ? Math.min(100, (totals["Outgoing Conversions"] / totals["Outgoing Calls"]) * 100)
+    const outgoingOverallRate = totalOutgoingSales > 0
+      ? Math.min(100, (totals["Outgoing Conversions"] / totalOutgoingSales) * 100)
       : 0;
 
     totals["Conversion Rate (%)"] = `${totalConvRate.toFixed(1)}%`;
@@ -1445,6 +1529,9 @@ export default function MonthlyReportTab({
           total: 0,
           incoming: 0,
           outgoing: 0,
+          salesTotal: 0,
+          incomingSales: 0,
+          outgoingSales: 0,
           conversions: 0,
           incomingConversions: 0,
           outgoingConversions: 0,
@@ -1464,6 +1551,11 @@ export default function MonthlyReportTab({
         item.incoming++;
       } else {
         item.outgoing++;
+      }
+      if (isSalesCallAttempt(c)) {
+        item.salesTotal++;
+        if (isIncoming) item.incomingSales++;
+        else item.outgoingSales++;
       }
     });
 
@@ -1487,6 +1579,9 @@ export default function MonthlyReportTab({
           total: 0,
           incoming: 0,
           outgoing: 0,
+          salesTotal: 0,
+          incomingSales: 0,
+          outgoingSales: 0,
           conversions: 0,
           incomingConversions: 0,
           outgoingConversions: 0,
@@ -1517,9 +1612,9 @@ export default function MonthlyReportTab({
       const incConvs = item.incomingConversions;
       const outConvs = item.outgoingConversions;
 
-      const totalConvRate = totalCalls > 0 ? Math.min(100, (totalConvs / totalCalls) * 100) : 0;
-      const incomingConvRate = incCalls > 0 ? Math.min(100, (incConvs / incCalls) * 100) : 0;
-      const outgoingConvRate = outCalls > 0 ? Math.min(100, (outConvs / outCalls) * 100) : 0;
+      const totalConvRate = item.salesTotal > 0 ? Math.min(100, (totalConvs / item.salesTotal) * 100) : 0;
+      const incomingConvRate = item.incomingSales > 0 ? Math.min(100, (incConvs / item.incomingSales) * 100) : 0;
+      const outgoingConvRate = item.outgoingSales > 0 ? Math.min(100, (outConvs / item.outgoingSales) * 100) : 0;
 
       const baseMetrics = {
         "Total Calls": totalCalls,
@@ -1531,6 +1626,9 @@ export default function MonthlyReportTab({
         "Conversion Rate (%)": `${totalConvRate.toFixed(1)}%`,
         "Incoming Conversion Rate (%)": `${incomingConvRate.toFixed(1)}%`,
         "Outgoing Conversion Rate (%)": `${outgoingConvRate.toFixed(1)}%`,
+        _salesTotal: item.salesTotal,
+        _incomingSales: item.incomingSales,
+        _outgoingSales: item.outgoingSales,
         _attempts: item.attempts,
         _registrations: item.registrations,
         _currentSource: item.currentSource,
@@ -1588,6 +1686,9 @@ export default function MonthlyReportTab({
       _registrations: programRegistrationsList
     };
 
+    let totalSalesCalls = 0;
+    let totalIncomingSales = 0;
+    let totalOutgoingSales = 0;
     currentSourceVsOriginBreakdown.forEach(row => {
       totals["Total Calls"] += row["Total Calls"];
       totals["Incoming Calls"] += row["Incoming Calls"];
@@ -1595,16 +1696,19 @@ export default function MonthlyReportTab({
       totals["Total Conversions"] += row["Total Conversions"];
       totals["Incoming Conversions"] += row["Incoming Conversions"];
       totals["Outgoing Conversions"] += row["Outgoing Conversions"];
+      totalSalesCalls += row._salesTotal || 0;
+      totalIncomingSales += row._incomingSales || 0;
+      totalOutgoingSales += row._outgoingSales || 0;
     });
 
-    const totalConvRate = totals["Total Calls"] > 0
-      ? Math.min(100, (totals["Total Conversions"] / totals["Total Calls"]) * 100)
+    const totalConvRate = totalSalesCalls > 0
+      ? Math.min(100, (totals["Total Conversions"] / totalSalesCalls) * 100)
       : 0;
-    const incomingOverallRate = totals["Incoming Calls"] > 0
-      ? Math.min(100, (totals["Incoming Conversions"] / totals["Incoming Calls"]) * 100)
+    const incomingOverallRate = totalIncomingSales > 0
+      ? Math.min(100, (totals["Incoming Conversions"] / totalIncomingSales) * 100)
       : 0;
-    const outgoingOverallRate = totals["Outgoing Calls"] > 0
-      ? Math.min(100, (totals["Outgoing Conversions"] / totals["Outgoing Calls"]) * 100)
+    const outgoingOverallRate = totalOutgoingSales > 0
+      ? Math.min(100, (totals["Outgoing Conversions"] / totalOutgoingSales) * 100)
       : 0;
 
     totals["Conversion Rate (%)"] = `${totalConvRate.toFixed(1)}%`;
@@ -2069,6 +2173,11 @@ export default function MonthlyReportTab({
           "Outgoing Denominator": outDen,
           _attempts,
           _registrations,
+          _salesTotal,
+          _incomingSales,
+          _outgoingSales,
+          _currentSource,
+          _leadOrigin,
           rawTotalRate,
           rawIncomingRate,
           rawOutgoingRate,
@@ -2461,6 +2570,59 @@ export default function MonthlyReportTab({
                 </button>
               </div>
               <p className="text-[11px] text-blue-600 font-medium mt-2">Total program registrations by registration ID</p>
+            </div>
+          </div>
+
+          {/* Call Purpose Distribution & Incoming/Outgoing Conversion Rate KPIs */}
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+            <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Call Purpose Distribution</p>
+                <span className="text-[11px] font-semibold text-slate-400">Total: {metrics.totalCalls}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-indigo-50/70 border border-indigo-100 rounded-md px-3 py-2">
+                  <p className="text-[10px] font-bold text-indigo-600 uppercase">Sales</p>
+                  <p className="text-lg font-bold text-slate-900 mt-0.5">{metrics.salesCalls}</p>
+                  <p className="text-[10px] text-slate-500 font-medium">
+                    {metrics.totalCalls > 0 ? `${((metrics.salesCalls / metrics.totalCalls) * 100).toFixed(1)}%` : "0.0%"}
+                  </p>
+                </div>
+                <div className="bg-amber-50/70 border border-amber-100 rounded-md px-3 py-2">
+                  <p className="text-[10px] font-bold text-amber-600 uppercase">Query</p>
+                  <p className="text-lg font-bold text-slate-900 mt-0.5">{metrics.queryCalls}</p>
+                  <p className="text-[10px] text-slate-500 font-medium">
+                    {metrics.totalCalls > 0 ? `${((metrics.queryCalls / metrics.totalCalls) * 100).toFixed(1)}%` : "0.0%"}
+                  </p>
+                </div>
+                <div className="bg-emerald-50/70 border border-emerald-100 rounded-md px-3 py-2">
+                  <p className="text-[10px] font-bold text-emerald-600 uppercase">Reminders</p>
+                  <p className="text-lg font-bold text-slate-900 mt-0.5">{metrics.reminderCalls}</p>
+                  <p className="text-[10px] text-slate-500 font-medium">
+                    {metrics.totalCalls > 0 ? `${((metrics.reminderCalls / metrics.totalCalls) * 100).toFixed(1)}%` : "0.0%"}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Incoming Conversion Rate</p>
+                <p className="text-2xl font-bold text-emerald-600 tracking-tight mt-1">{metrics.incomingConversionRate}%</p>
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium mt-2">
+                {metrics.incomingConversions} / {metrics.incomingSalesCalls} incoming sales calls
+              </p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Outgoing Conversion Rate</p>
+                <p className="text-2xl font-bold text-indigo-600 tracking-tight mt-1">{metrics.outgoingConversionRate}%</p>
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium mt-2">
+                {metrics.outgoingConversions} / {metrics.outgoingSalesCalls} outgoing sales calls
+              </p>
             </div>
           </div>
 
