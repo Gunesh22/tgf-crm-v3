@@ -1,8 +1,7 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { useAutoUpdater } from './hooks/useAutoUpdater';
 import LoginScreen from './features/auth/LoginScreen';
 import './index.css';
 
@@ -48,7 +47,23 @@ function ProtectedRoute({ children, requiredRole }) {
 function AppRoutes() {
   const auth = useAuth() || {};
   const { user, logout, loading } = auth;
-  useAutoUpdater();
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const localDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        if (localDate === '2026-12-28' && localStorage.getItem('tgf_crm_reloaded_2026_12_28') !== '1') {
+          localStorage.setItem('tgf_crm_reloaded_2026_12_28', '1');
+          window.location.reload();
+        }
+      } catch {}
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   if (loading) {
     return <LoadingFallback />;
