@@ -348,6 +348,8 @@ export default function TejSevakTab() {
       "First Name": r.firstName,
       "Last Name": r.lastName,
       "Phone Number": r.phoneNumber,
+      City: r.city,
+      State: r.state,
       "Called For": r.calledFor,
       "Calling List": r.callingList,
       "Lead Origin": r.leadOrigin,
@@ -1106,6 +1108,8 @@ export default function TejSevakTab() {
                       "First Name",
                       "Last Name",
                       "Phone Number",
+                      "City",
+                      "State",
                       "Called For",
                       "Calling List",
                       "Lead Origin",
@@ -1128,7 +1132,7 @@ export default function TejSevakTab() {
                 <tbody className="divide-y divide-slate-200">
                   {filteredRows.length === 0 ? (
                     <tr>
-                      <td colSpan={15} className="px-4 py-10 text-center text-slate-400">
+                      <td colSpan={17} className="px-4 py-10 text-center text-slate-400">
                         No TejSevak call entries match your filters.
                       </td>
                     </tr>
@@ -1174,6 +1178,12 @@ export default function TejSevakTab() {
                         </td>
                         <td className="px-3 py-2 font-medium text-slate-900 whitespace-nowrap tabular-nums border-r border-slate-100">
                           {r.phoneNumber || "—"}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700 whitespace-nowrap border-r border-slate-100">
+                          {r.city || "—"}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700 whitespace-nowrap border-r border-slate-100">
+                          {r.state || "—"}
                         </td>
                         <td className="px-3 py-2 text-slate-700 whitespace-nowrap border-r border-slate-100">
                           {r.calledFor || "—"}
@@ -1347,6 +1357,8 @@ function TejSevakInspectDialog({
       "First Name": r.firstName,
       "Last Name": r.lastName,
       "Phone Number": r.phoneNumber,
+      City: r.city,
+      State: r.state,
       "Called For": r.calledFor,
       "Calling List": r.callingList,
       "Lead Origin": r.leadOrigin,
@@ -1507,6 +1519,8 @@ function TejSevakInspectDialog({
                 { key: "firstName", label: "First Name" },
                 { key: "lastName", label: "Last Name" },
                 { key: "phoneNumber", label: "Phone Number" },
+                { key: "city", label: "City" },
+                { key: "state", label: "State" },
                 { key: "calledFor", label: "Called For" },
                 { key: "callingList", label: "Calling List" },
                 { key: "leadOrigin", label: "Lead Origin" },
@@ -1585,6 +1599,8 @@ function TejSevakInspectDialog({
                   value: activeItem.phoneNumber || "—",
                   phone: activeItem.phoneNumber,
                 },
+                { label: "City", value: activeItem.city || "—" },
+                { label: "State", value: activeItem.state || "—" },
                 { label: "Called For", value: activeItem.calledFor || "—" },
                 { label: "Calling List", value: activeItem.callingList || "—" },
                 { label: "Lead Origin", value: activeItem.leadOrigin || "—" },
@@ -1709,6 +1725,12 @@ function TejSevakInspectDialog({
                         </td>
                         <td className="px-3 py-2 font-medium text-slate-900 whitespace-nowrap tabular-nums border-r border-slate-100">
                           {r.phoneNumber || "—"}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700 whitespace-nowrap border-r border-slate-100">
+                          {r.city || "—"}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700 whitespace-nowrap border-r border-slate-100">
+                          {r.state || "—"}
                         </td>
                         <td className="px-3 py-2 text-slate-700 whitespace-nowrap border-r border-slate-100">
                           {r.calledFor || "—"}
