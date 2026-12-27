@@ -41,6 +41,7 @@ const TEJSEVAK_REPORT_CACHE_KEY = "tgf_crm_tejsevak_report_cache_v1";
 const TEJSEVAK_IDB_NAME = "tgf_crm_tejsevak_db";
 const TEJSEVAK_IDB_STORE = "report_cache";
 const TEJSEVAK_IDB_KEY = "report_v1";
+let hasAutoSyncedThisSession = false;
 
 function openReportIdb() {
   return new Promise((resolve, reject) => {
@@ -250,7 +251,10 @@ export default function TejSevakTab() {
         lastSyncedAtRef.current = cached.lastSyncedAt || "";
         setRows(cached.rows);
       }
-      await fetchReport(false, cached?.lastSyncedAt || "");
+      if (!hasAutoSyncedThisSession) {
+        hasAutoSyncedThisSession = true;
+        await fetchReport(false, cached?.lastSyncedAt || "");
+      }
     })();
     return () => {
       cancelled = true;
