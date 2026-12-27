@@ -330,6 +330,64 @@ export default function TejSevakTab() {
     };
   }, [filteredRows]);
 
+  const handleAdminUpdateEntry = async (entryId, patch) => {
+    const res = await fetch("/api/tejsevak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "updateEntry", entryId, patch }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || "Failed to update entry");
+    }
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const hasFu = Boolean(patch.callbackDate || patch.callbackTime || patch.outcome === "Next Time");
+    const fuDone = patch.followUpDone === "Yes";
+    const fuStatus = !hasFu ? "" : fuDone ? "Done" : patch.callbackDate && patch.callbackDate < todayKey ? "Overdue" : "Upcoming";
+
+    const updateRowsList = (list) =>
+      list.map((r) => (r.id === entryId ? { ...r, ...patch, followUpStatus: fuStatus } : r));
+
+    setRows((prev) => {
+      const next = updateRowsList(prev);
+      try {
+        localStorage.setItem(TEJSEVAK_REPORT_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), rows: next }));
+      } catch {}
+      return next;
+    });
+    setInspectModal((prev) => {
+      if (!prev) return null;
+      const nextItems = updateRowsList(prev.items || []);
+      const nextActive = prev.activeItem?.id === entryId ? { ...prev.activeItem, ...patch, followUpStatus: fuStatus } : prev.activeItem;
+      return { ...prev, items: nextItems, activeItem: nextActive };
+    });
+  };
+
+  const handleAdminDeleteEntry = async (entryId) => {
+    const res = await fetch("/api/tejsevak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "deleteEntry", entryId, deletedBy: "Admin" }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || "Failed to delete entry");
+    }
+    setRows((prev) => {
+      const next = prev.filter((r) => r.id !== entryId);
+      try {
+        localStorage.setItem(TEJSEVAK_REPORT_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), rows: next }));
+      } catch {}
+      return next;
+    });
+    setInspectModal((prev) => {
+      if (!prev) return null;
+      const nextItems = (prev.items || []).filter((r) => r.id !== entryId);
+      if (nextItems.length === 0) return null;
+      return { ...prev, items: nextItems, activeItem: null };
+    });
+  };
+
   const handleExportExcel = () => {
     const kpiSheetRows = metrics.attenderSummary.map((a) => ({
       "TejSevak Name": a.name,
@@ -1236,64 +1294,6 @@ export default function TejSevakTab() {
           </div>
         </div>
       )}
-
-  const handleAdminUpdateEntry = async (entryId, patch) => {
-    const res = await fetch("/api/tejsevak", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "updateEntry", entryId, patch }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok) {
-      throw new Error(data?.error || "Failed to update entry");
-    }
-    const todayKey = new Date().toISOString().slice(0, 10);
-    const hasFu = Boolean(patch.callbackDate || patch.callbackTime || patch.outcome === "Next Time");
-    const fuDone = patch.followUpDone === "Yes";
-    const fuStatus = !hasFu ? "" : fuDone ? "Done" : patch.callbackDate && patch.callbackDate < todayKey ? "Overdue" : "Upcoming";
-
-    const updateRowsList = (list) =>
-      list.map((r) => (r.id === entryId ? { ...r, ...patch, followUpStatus: fuStatus } : r));
-
-    setRows((prev) => {
-      const next = updateRowsList(prev);
-      try {
-        localStorage.setItem(TEJSEVAK_REPORT_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), rows: next }));
-      } catch {}
-      return next;
-    });
-    setInspectModal((prev) => {
-      if (!prev) return null;
-      const nextItems = updateRowsList(prev.items || []);
-      const nextActive = prev.activeItem?.id === entryId ? { ...prev.activeItem, ...patch, followUpStatus: fuStatus } : prev.activeItem;
-      return { ...prev, items: nextItems, activeItem: nextActive };
-    });
-  };
-
-  const handleAdminDeleteEntry = async (entryId) => {
-    const res = await fetch("/api/tejsevak", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "deleteEntry", entryId, deletedBy: "Admin" }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok) {
-      throw new Error(data?.error || "Failed to delete entry");
-    }
-    setRows((prev) => {
-      const next = prev.filter((r) => r.id !== entryId);
-      try {
-        localStorage.setItem(TEJSEVAK_REPORT_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), rows: next }));
-      } catch {}
-      return next;
-    });
-    setInspectModal((prev) => {
-      if (!prev) return null;
-      const nextItems = (prev.items || []).filter((r) => r.id !== entryId);
-      if (nextItems.length === 0) return null;
-      return { ...prev, items: nextItems, activeItem: null };
-    });
-  };
 
       {inspectModal && (
         <TejSevakInspectDialog
