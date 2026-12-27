@@ -71,6 +71,10 @@ function vercelApiPlugin() {
             const mod = await server.ssrLoadModule('./api/auth/login.js');
             return await mod.default(req, res);
           }
+          if (req.url.startsWith('/api/tejsevak')) {
+            const mod = await server.ssrLoadModule('./api/tejsevak.js');
+            return await mod.default(req, res);
+          }
           if (req.url.startsWith('/api/version')) {
             const mod = await server.ssrLoadModule('./api/version.js');
             return await mod.default(req, res);

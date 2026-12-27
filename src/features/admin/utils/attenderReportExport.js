@@ -984,14 +984,31 @@ export function appendAttenderMasterSheet(
   wb,
   { tabName = "Attender Wise Report", startDate, endDate, summaryRows = [], breakdownRows = [] }
 ) {
+  const grandRow = (summaryRows || []).find((r) =>
+    /^grand total\b/i.test(String(r["Attender Name"] || "").trim())
+  );
+  const sections = [];
+  if (grandRow) {
+    sections.push({ heading: "1. Overall KPIs", kpiSummary: grandRow });
+  }
+  sections.push(
+    {
+      heading: grandRow ? "2. Attender-Wise Summary (All Metrics)" : "1. Attender-Wise Summary (All Metrics)",
+      rows: summaryRows
+    },
+    {
+      heading: grandRow
+        ? "3. Attender-Wise Granular Breakdown (Call Type × Call Purpose × Current Source × Lead Origin × Called For)"
+        : "2. Attender-Wise Granular Breakdown (Call Type × Call Purpose × Current Source × Lead Origin × Called For)",
+      rows: breakdownRows
+    }
+  );
+
   return appendFormattedReportSheet(wb, {
     tabName,
     title: `Attender-Wise Complete Report (${startDate || "Start"} to ${endDate || "End"})`,
-    subtitle: "All Attenders — Summary + Breakdown by Call Type, Call Purpose, Current Source, Lead Origin & Called For",
-    sections: [
-      { heading: "1. Attender-Wise Summary (All Metrics)", rows: summaryRows },
-      { heading: "2. Attender-Wise Granular Breakdown (Call Type × Call Purpose × Current Source × Lead Origin × Called For)", rows: breakdownRows }
-    ]
+    subtitle: "All Attenders — Overall KPIs + Summary + Breakdown by Call Type, Call Purpose, Current Source, Lead Origin & Called For",
+    sections
   });
 }
 

@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  BarChart3, FolderOpen, Upload, Users, ClipboardCheck, FileText, Settings, FileSpreadsheet, TrendingUp, Filter, Zap
+  BarChart3, FolderOpen, Upload, Users, ClipboardCheck, FileText, Settings, FileSpreadsheet, TrendingUp, Filter, Zap, PhoneCall
 } from "lucide-react";
 import { isKhojiField } from "../../lib/khojiHelper";
 import { PIPELINE_STAGES, getEffectiveStage, QUERY_PIPELINE_STAGES, getCanonicalQueryStage } from "../../utils/pipelineEngine";
@@ -606,6 +606,7 @@ export const COLORS = ["#3b82f6", "#10b981", "#ef4444", "#f59e0b", "#8b5cf6", "#
 
 export const TAB_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: <BarChart3 size={18} /> },
+  { id: "tejsevak", label: "TejSevak", icon: <PhoneCall size={18} /> },
   { id: "call-intelligence", label: "Call Intelligence ⚡", icon: <Zap size={18} /> },
   { id: "presets", label: "Funnel Presets", icon: <Filter size={18} /> },
   { id: "pipeline-calls", label: "Pipeline & Calls 📈", icon: <TrendingUp size={18} /> },

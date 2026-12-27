@@ -20,6 +20,7 @@ const AllAttendersSheetTab = lazy(() => import("./components/AllAttendersSheetTa
 const PipelineCallsTab = lazy(() => import("./components/PipelineCallsTab"));
 const FunnelReportsTab = lazy(() => import("./components/FunnelReportsTab"));
 const CallIntelligenceTab = lazy(() => import("./components/CallIntelligenceTab"));
+const TejSevakTab = lazy(() => import("./components/TejSevakTab"));
 
 export default function AdminPanel({ onExit, onAttendersChange }) {
   const { user } = useAuth();
@@ -444,6 +445,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
                   onRefresh={handleManualRefresh}
                 />
               )}
+              {activeTab === "tejsevak" && <TejSevakTab callLogs={monthCallLogs} attenders={attenders} />}
               {activeTab === "settings" && <SettingsTab />}
             </div>
             </Suspense>

@@ -106,6 +106,10 @@ export const ensureIndexes = (db) => {
           // ── Attenders & Programs ──────────────────────────────────────────
           attenders.createIndex({ name: 1 }),
           programs.createIndex({ name: 1 }),
+
+          // ── TejSevak Entries ──────────────────────────────────────────────
+          db.collection('tejsevak_entries').createIndex({ entryId: 1 }, { unique: true, sparse: true }),
+          db.collection('tejsevak_entries').createIndex({ attenderName: 1, deletedBy: 1, completedAt: -1 }),
         ]);
 
         console.log('[MONGODB] V2 CRM Index suite verified successfully.');
