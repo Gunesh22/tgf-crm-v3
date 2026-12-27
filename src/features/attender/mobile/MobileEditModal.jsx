@@ -26,6 +26,7 @@ import {
 } from "../utils";
 
 import SearchableDropdown from "../components/edit-modal/SearchableDropdown";
+import VoiceNotesButton from "../components/VoiceNotesButton";
 import DuplicateBanner from "../components/edit-modal/DuplicateBanner";
 import SharedBanner from "../components/edit-modal/SharedBanner";
 import HistoryTimeline from "../components/edit-modal/HistoryTimeline";
@@ -1119,13 +1120,26 @@ export default function MobileEditModal({
                   onChangeHistory={updated => handleChange("history", updated)}
                 />
 
-                <textarea
-                  value={edited.remark || ""}
-                  onChange={e => handleChange("remark", e.target.value)}
-                  rows={2}
-                  className="w-full px-3.5 py-2.5 bg-[#f8fafc] border border-slate-200 rounded-2xl text-xs font-medium resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-[#009669] transition"
-                  placeholder="Write notes for this call..."
-                />
+                <div className="relative">
+                  <textarea
+                    value={edited.remark || ""}
+                    onChange={e => handleChange("remark", e.target.value)}
+                    rows={2}
+                    className={`w-full px-3.5 py-2.5 bg-[#f8fafc] border border-slate-200 rounded-2xl text-xs font-medium resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-[#009669] transition ${
+                      !String(edited.remark || "").trim() ? "pr-11" : ""
+                    }`}
+                    placeholder="Write notes for this call..."
+                  />
+                  <div className="absolute right-2 top-2 z-10">
+                    <VoiceNotesButton
+                      hidden={Boolean(String(edited.remark || "").trim())}
+                      onTranscript={(hinglish) => {
+                        const current = String(edited.remark || "").trim();
+                        handleChange("remark", current ? `${current} ${hinglish}` : hinglish);
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Follow-up / Callback scheduling */}

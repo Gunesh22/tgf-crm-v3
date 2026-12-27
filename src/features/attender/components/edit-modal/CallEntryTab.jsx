@@ -5,6 +5,7 @@ import {
   CalendarDays, Flame, HelpCircle, Bell, ArrowRightLeft, Shield, Info, History, RotateCw, Loader, X, Check, Plus, Undo2, Clock, Pencil, Users
 } from "lucide-react";
 import SearchableDropdown from "./SearchableDropdown";
+import VoiceNotesButton from "../VoiceNotesButton";
 import HistoryTimeline from "./HistoryTimeline";
 import StageInfoModal from "./StageInfoModal";
 import ProgramContextSelector from "./ProgramContextSelector";
@@ -1465,16 +1466,25 @@ export const CallEntryTab = ({
             ref={el => {
               newNoteRef.current = el;
               if (el) {
-                setTimeout(() => {
-                  el.style.height = 'inherit';
-                  el.style.height = `${el.scrollHeight}px`;
-                }, 0);
+                el.style.height = 'inherit';
+                el.style.height = `${el.scrollHeight}px`;
               }
             }}
             rows={2}
-            className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition leading-relaxed text-slate-800 min-h-[65px]"
+            className={`w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition leading-relaxed text-slate-800 min-h-[65px] ${
+              !String(edited.remark || "").trim() ? "pr-12" : ""
+            }`}
             placeholder="Add note for today's call..."
           />
+          <div className="absolute right-2.5 top-2.5 z-10">
+            <VoiceNotesButton
+              hidden={Boolean(String(edited.remark || "").trim())}
+              onTranscript={(hinglish) => {
+                const current = String(edited.remark || "").trim();
+                handleChange("remark", current ? `${current} ${hinglish}` : hinglish);
+              }}
+            />
+          </div>
         </div>
       </div>
 
