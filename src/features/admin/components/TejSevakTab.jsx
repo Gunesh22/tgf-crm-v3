@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as XLSX from "xlsx";
 import {
@@ -38,16 +38,79 @@ import { MultiSelect } from "../../../components/ui/MultiSelect";
 
 const CHART_COLORS = ["#10b981", "#6366f1", "#f59e0b", "#3b82f6", "#ec4899", "#14b8a6", "#ef4444"];
 const TEJSEVAK_REPORT_CACHE_KEY = "tgf_crm_tejsevak_report_cache_v1";
+const TEJSEVAK_IDB_NAME = "tgf_crm_tejsevak_db";
+const TEJSEVAK_IDB_STORE = "report_cache";
+const TEJSEVAK_IDB_KEY = "report_v1";
 
-function readCachedReport() {
+function openReportIdb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("No IndexedDB"));
+      return;
+    }
+    const req = indexedDB.open(TEJSEVAK_IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(TEJSEVAK_IDB_STORE)) {
+        db.createObjectStore(TEJSEVAK_IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function readIdbReportCache() {
+  try {
+    const db = await openReportIdb();
+    const val = await new Promise((resolve) => {
+      const tx = db.transaction(TEJSEVAK_IDB_STORE, "readonly");
+      const req = tx.objectStore(TEJSEVAK_IDB_STORE).get(TEJSEVAK_IDB_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+    if (val && Array.isArray(val.rows)) {
+      return { lastSyncedAt: val.lastSyncedAt || "", rows: val.rows };
+    }
+  } catch {}
   try {
     const raw = localStorage.getItem(TEJSEVAK_REPORT_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed?.rows) ? parsed.rows : null;
-  } catch {
-    return null;
+    if (Array.isArray(parsed?.rows)) {
+      return { lastSyncedAt: parsed.lastSyncedAt || "", rows: parsed.rows };
+    }
+  } catch {}
+  return null;
+}
+
+async function writeIdbReportCache(payload) {
+  try {
+    const db = await openReportIdb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(TEJSEVAK_IDB_STORE, "readwrite");
+      tx.objectStore(TEJSEVAK_IDB_STORE).put(payload, TEJSEVAK_IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {}
+  try {
+    localStorage.setItem(TEJSEVAK_REPORT_CACHE_KEY, JSON.stringify(payload));
+  } catch {}
+}
+
+function mergeReportRows(existingRows, incomingRows, deletedIds = []) {
+  const delSet = new Set(deletedIds);
+  const byId = new Map();
+  for (const r of existingRows) {
+    if (!delSet.has(r.id)) byId.set(r.id, r);
   }
+  for (const r of incomingRows) {
+    if (!delSet.has(r.id)) byId.set(r.id, r);
+  }
+  return Array.from(byId.values()).sort((a, b) =>
+    String(b.date || "").localeCompare(String(a.date || ""))
+  );
 }
 
 function resolveTejSevakAdminUrl() {
@@ -78,9 +141,12 @@ function getCurrentMonthRange() {
 
 export default function TejSevakTab() {
   const [subTab, setSubTab] = useState("kpi");
-  const [rows, setRows] = useState(() => readCachedReport() || []);
+  const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [refreshCooldown, setRefreshCooldown] = useState(0);
+  const lastSyncedAtRef = useRef("");
+  const rowsRef = useRef([]);
+  const fetchingRef = useRef(false);
   const [search, setSearch] = useState("");
   const [selectedAttenders, setSelectedAttenders] = useState([]);
   const [selectedCallTypes, setSelectedCallTypes] = useState([]);
@@ -138,36 +204,57 @@ export default function TejSevakTab() {
     return () => clearTimeout(timer);
   }, [refreshCooldown]);
 
-  const fetchReport = async (manual = false) => {
-    if (loading) return;
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+
+  const fetchReport = async (manual = false, sinceOverride) => {
+    if (fetchingRef.current) return;
     if (manual && refreshCooldown > 0) return;
     if (manual) setRefreshCooldown(10);
+    fetchingRef.current = true;
     setLoading(true);
     try {
-      const res = await fetch("/api/tejsevak?action=report");
+      const since = sinceOverride !== undefined ? sinceOverride : lastSyncedAtRef.current;
+      const url = since
+        ? `/api/tejsevak?action=report&since=${encodeURIComponent(since)}`
+        : "/api/tejsevak?action=report";
+      const res = await fetch(url, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         if (data?.ok && Array.isArray(data.rows)) {
-          setRows(data.rows);
-          try {
-            localStorage.setItem(
-              TEJSEVAK_REPORT_CACHE_KEY,
-              JSON.stringify({ fetchedAt: Date.now(), rows: data.rows })
-            );
-          } catch {}
+          const nextRows = data.incremental
+            ? mergeReportRows(rowsRef.current, data.rows, data.deletedIds || [])
+            : data.rows;
+          const nextSyncedAt = data.serverTime || new Date().toISOString();
+          lastSyncedAtRef.current = nextSyncedAt;
+          rowsRef.current = nextRows;
+          setRows(nextRows);
+          void writeIdbReportCache({ lastSyncedAt: nextSyncedAt, rows: nextRows });
         }
       }
     } catch {
     } finally {
+      fetchingRef.current = false;
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    const cached = readCachedReport();
-    if (!cached || cached.length === 0) {
-      void fetchReport();
-    }
+    let cancelled = false;
+    void (async () => {
+      const cached = await readIdbReportCache();
+      if (cancelled) return;
+      if (cached && cached.rows.length > 0) {
+        rowsRef.current = cached.rows;
+        lastSyncedAtRef.current = cached.lastSyncedAt || "";
+        setRows(cached.rows);
+      }
+      await fetchReport(false, cached?.lastSyncedAt || "");
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const filterOptions = useMemo(() => {
@@ -350,9 +437,7 @@ export default function TejSevakTab() {
 
     setRows((prev) => {
       const next = updateRowsList(prev);
-      try {
-        localStorage.setItem(TEJSEVAK_REPORT_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), rows: next }));
-      } catch {}
+      void writeIdbReportCache({ lastSyncedAt: lastSyncedAtRef.current, rows: next });
       return next;
     });
     setInspectModal((prev) => {
@@ -375,9 +460,7 @@ export default function TejSevakTab() {
     }
     setRows((prev) => {
       const next = prev.filter((r) => r.id !== entryId);
-      try {
-        localStorage.setItem(TEJSEVAK_REPORT_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), rows: next }));
-      } catch {}
+      void writeIdbReportCache({ lastSyncedAt: lastSyncedAtRef.current, rows: next });
       return next;
     });
     setInspectModal((prev) => {

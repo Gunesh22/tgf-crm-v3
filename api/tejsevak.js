@@ -164,20 +164,10 @@ export default async function handler(req, res) {
       if (action === 'report') {
         const from = cleanText(req.query?.from, 20);
         const to = cleanText(req.query?.to, 20);
-        const query = { deletedBy: { $in: [null, ''] } };
-        if (from || to) {
-          query.completedAt = {};
-          if (from) query.completedAt.$gte = `${from}T00:00:00.000Z`;
-          if (to) query.completedAt.$lte = `${to}T23:59:59.999Z`;
-        }
-        const docs = await db
-          .collection(TEJSEVAK_COLLECTION)
-          .find(query)
-          .sort({ completedAt: -1, createdAt: -1 })
-          .toArray();
+        const since = cleanText(req.query?.since, 60);
+        const serverTime = new Date().toISOString();
 
-        const todayKey = new Date().toISOString().slice(0, 10);
-        const rows = docs.map((d) => {
+        const mapReportRow = (d) => {
           const cbDate = d.callbackDate || '';
           const cbTime = d.callbackTime || '';
           const hasFu = Boolean(cbDate || cbTime || d.outcome === 'next_time');
@@ -210,9 +200,55 @@ export default async function handler(req, res) {
             followUpStatus: fuStatus,
             notes: d.notes || '',
           };
-        });
+        };
 
-        return res.status(200).json({ ok: true, rows });
+        const todayKey = serverTime.slice(0, 10);
+
+        if (since) {
+          const docs = await db
+            .collection(TEJSEVAK_COLLECTION)
+            .find({
+              $or: [
+                { updatedAt: { $gt: since } },
+                { updatedAt: { $exists: false }, completedAt: { $gt: since } },
+              ],
+            })
+            .sort({ completedAt: -1, createdAt: -1 })
+            .toArray();
+
+          const rows = [];
+          const deletedIds = [];
+          for (const d of docs) {
+            if (d.deletedBy) {
+              deletedIds.push(d.entryId || d._id.toString());
+            } else {
+              rows.push(mapReportRow(d));
+            }
+          }
+          return res.status(200).json({
+            ok: true,
+            incremental: true,
+            serverTime,
+            rows,
+            deletedIds,
+          });
+        }
+
+        const query = { deletedBy: { $in: [null, ''] } };
+        if (from || to) {
+          query.completedAt = {};
+          if (from) query.completedAt.$gte = `${from}T00:00:00.000Z`;
+          if (to) query.completedAt.$lte = `${to}T23:59:59.999Z`;
+        }
+        const docs = await db
+          .collection(TEJSEVAK_COLLECTION)
+          .find(query)
+          .sort({ completedAt: -1, createdAt: -1 })
+          .toArray();
+
+        const rows = docs.map(mapReportRow);
+
+        return res.status(200).json({ ok: true, incremental: false, serverTime, rows });
       }
 
       return res.status(400).json({ ok: false, error: 'Unsupported GET action' });
