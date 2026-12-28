@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast";
+import { captureAndLogVoiceCorrections } from "../../../lib/voiceCorrectionService";
 import {
   Phone, Plus, X, Save, Tag, User, MapPin, MessageSquare,
   Hash, Clock, CheckCircle2, AlertCircle, Trash2,
@@ -1994,6 +1995,10 @@ export const EditModal = ({
 
       // 1. UPDATE PARENT STATE AUTHORITATIVELY
       if (onSave) onSave(finalAuthoritativePayload, false);
+      captureAndLogVoiceCorrections(
+        updates?.remark || finalAuthoritativePayload?.remark || "",
+        activeAttenderName || ""
+      );
 
       // 2. VISUAL SUCCESS FEEDBACK & CLOSE MODAL
       const isWon = updates?.status === "Reg.Done" || 

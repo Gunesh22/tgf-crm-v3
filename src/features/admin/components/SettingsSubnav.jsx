@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { ShieldCheck, PhoneCall, MessageSquare, ListChecks, SlidersHorizontal, Database, GitBranch } from "lucide-react";
+import { ShieldCheck, PhoneCall, MessageSquare, ListChecks, SlidersHorizontal, Database, GitBranch, Mic } from "lucide-react";
 
 export function SettingsSubnav({ activeSection, onSelectSection }) {
   const activeTabRef = useRef(null);
@@ -13,6 +13,7 @@ export function SettingsSubnav({ activeSection, onSelectSection }) {
     { id: "status-stage-mapping", label: "Pipeline Workflow", icon: GitBranch },
     { id: "call-classification", label: "Classification", icon: SlidersHorizontal },
     { id: "data-management", label: "Data Management", icon: Database },
+    { id: "voice-corrections", label: "Voice Review", icon: Mic },
   ];
 
   useEffect(() => {

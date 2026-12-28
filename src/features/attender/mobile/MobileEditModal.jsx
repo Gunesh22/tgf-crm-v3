@@ -27,6 +27,7 @@ import {
 
 import SearchableDropdown from "../components/edit-modal/SearchableDropdown";
 import VoiceNotesButton from "../components/VoiceNotesButton";
+import { captureAndLogVoiceCorrections } from "../../../lib/voiceCorrectionService";
 import DuplicateBanner from "../components/edit-modal/DuplicateBanner";
 import SharedBanner from "../components/edit-modal/SharedBanner";
 import HistoryTimeline from "../components/edit-modal/HistoryTimeline";
@@ -662,6 +663,10 @@ export default function MobileEditModal({
       }
 
       if (onSave) onSave(finalSavedPayload, false);
+      captureAndLogVoiceCorrections(
+        updates?.remark || finalSavedPayload?.remark || "",
+        attenderName || ""
+      );
 
       const isWon = updates?.status === "Reg.Done" || 
                     targetEdited?.status === "Reg.Done" || 

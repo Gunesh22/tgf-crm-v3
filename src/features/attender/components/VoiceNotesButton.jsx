@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { devanagariToHinglish } from "../../../lib/hinglishTransliterate";
 import { loadCmuPhoneticIndex } from "../../../lib/cmuPhoneticMatcher";
+import { recordVoiceSegment } from "../../../lib/voiceCorrectionService";
 
 function getSpeechRecognitionCtor() {
   if (typeof window === "undefined") return null;
@@ -76,7 +77,10 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
           interimRef.current = "";
           setInterimText("");
           const hinglish = devanagariToHinglish(rawFinal);
-          if (hinglish) onTranscriptRef.current(hinglish);
+          if (hinglish) {
+            recordVoiceSegment(rawFinal, hinglish);
+            onTranscriptRef.current(hinglish);
+          }
         }
       };
 

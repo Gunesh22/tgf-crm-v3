@@ -2,7 +2,11 @@ import clientPromise, { ensureIndexes } from './_lib/mongodb.js';
 
 const TEJSEVAK_COLLECTION = 'tejsevak_entries';
 const TEJSEVAK_WORKSPACE_COLLECTION = 'tejsevak_workspace';
+const TEJSEVAK_VOICE_CORRECTIONS_COLLECTION = 'tejsevak_voice_corrections';
 const WORKSPACE_DOC_ID = 'config';
+const VOICE_CORRECTIONS_VERSION = 1;
+const MAX_VOICE_CORRECTIONS = 500;
+const MAX_CORRECTIONS_PER_SAVE = 10;
 
 const ALLOWED_ORIGINS = new Set([
   'https://tejsevak.vercel.app',
@@ -252,6 +256,38 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, incremental: false, serverTime, rows });
       }
 
+      if (action === 'voiceCorrections') {
+        const docs = await db
+          .collection(TEJSEVAK_VOICE_CORRECTIONS_COLLECTION)
+          .find({})
+          .sort({ lastSeenAt: -1, count: -1 })
+          .limit(MAX_VOICE_CORRECTIONS)
+          .toArray();
+
+        const items = docs.map((d) => ({
+          id: d.correctionId || d._id.toString(),
+          devanagari: d.devanagari || '',
+          voiceOutput: d.voiceOutput || '',
+          correctedTo: d.correctedTo || '',
+          status: d.status === 'approved' || d.status === 'dismissed' ? d.status : 'pending',
+          count: Number(d.count || 1),
+          reporters: Array.isArray(d.reporters) ? d.reporters : [],
+          sources: Array.isArray(d.sources) ? d.sources : ['tejsevak'],
+          firstSeenAt: d.firstSeenAt || d.lastSeenAt || '',
+          lastSeenAt: d.lastSeenAt || '',
+          reviewedAt: d.reviewedAt || '',
+          version: Number(d.version || VOICE_CORRECTIONS_VERSION),
+        }));
+
+        return res.status(200).json({
+          ok: true,
+          version: VOICE_CORRECTIONS_VERSION,
+          limit: MAX_VOICE_CORRECTIONS,
+          total: items.length,
+          items,
+        });
+      }
+
       return res.status(400).json({ ok: false, error: 'Unsupported GET action' });
     }
 
@@ -401,6 +437,107 @@ export default async function handler(req, res) {
           { $set: { deletedBy: cleanText(body.deletedBy, 120) || 'Admin', updatedAt: new Date().toISOString() } }
         );
         return res.status(200).json({ ok: true, entryId });
+      }
+
+      if (postAction === 'logVoiceCorrections') {
+        const rawList = Array.isArray(body.corrections) ? body.corrections.slice(0, MAX_CORRECTIONS_PER_SAVE) : [];
+        if (rawList.length === 0) {
+          return res.status(200).json({ ok: true, saved: 0, version: VOICE_CORRECTIONS_VERSION });
+        }
+
+        const coll = db.collection(TEJSEVAK_VOICE_CORRECTIONS_COLLECTION);
+        const nowIso = new Date().toISOString();
+        const fallbackReporter = cleanText(body.attenderName, 120) || 'Volunteer';
+        let saved = 0;
+        let capped = false;
+
+        for (const item of rawList) {
+          if (!item || typeof item !== 'object') continue;
+          const devanagari = cleanText(item.devanagari, 80);
+          const voiceOutput = cleanText(item.voiceOutput, 80);
+          const correctedTo = cleanText(item.correctedTo, 80);
+          const reporter = cleanText(item.attenderName, 120) || fallbackReporter;
+          const rawSource = cleanText(item.source || body.source, 30);
+          const source = rawSource === 'tgf_crm' ? 'tgf_crm' : 'tejsevak';
+          if (!devanagari || !correctedTo) continue;
+          if (voiceOutput && voiceOutput.toLowerCase() === correctedTo.toLowerCase()) continue;
+
+          const correctionId = `${devanagari}__${correctedTo.toLowerCase()}`;
+          const existing = await coll.findOne({ correctionId }, { projection: { _id: 1 } });
+
+          if (existing) {
+            await coll.updateOne(
+              { correctionId },
+              {
+                $inc: { count: 1 },
+                $addToSet: { reporters: reporter, sources: source },
+                $set: { lastSeenAt: nowIso },
+              }
+            );
+            saved += 1;
+            continue;
+          }
+
+          const totalDocs = await coll.countDocuments({});
+          if (totalDocs >= MAX_VOICE_CORRECTIONS) {
+            const oldestDismissed = await coll.findOne(
+              { status: 'dismissed' },
+              { sort: { lastSeenAt: 1 }, projection: { _id: 1 } }
+            );
+            if (oldestDismissed) {
+              await coll.deleteOne({ _id: oldestDismissed._id });
+            } else {
+              capped = true;
+              break;
+            }
+          }
+
+          await coll.insertOne({
+            correctionId,
+            devanagari,
+            voiceOutput,
+            correctedTo,
+            status: 'pending',
+            count: 1,
+            reporters: [reporter],
+            sources: [source],
+            firstSeenAt: nowIso,
+            lastSeenAt: nowIso,
+            reviewedAt: '',
+            version: VOICE_CORRECTIONS_VERSION,
+          });
+          saved += 1;
+        }
+
+        return res.status(200).json({
+          ok: true,
+          saved,
+          capped,
+          limit: MAX_VOICE_CORRECTIONS,
+          version: VOICE_CORRECTIONS_VERSION,
+        });
+      }
+
+      if (postAction === 'reviewVoiceCorrection') {
+        const correctionId = cleanText(body.id, 200);
+        const status = cleanText(body.status, 20);
+        if (!correctionId || (status !== 'approved' && status !== 'dismissed' && status !== 'pending')) {
+          return res.status(400).json({ ok: false, error: 'Valid id and status are required' });
+        }
+        const nowIso = new Date().toISOString();
+        const result = await db.collection(TEJSEVAK_VOICE_CORRECTIONS_COLLECTION).updateOne(
+          { correctionId },
+          {
+            $set: {
+              status,
+              reviewedAt: status === 'pending' ? '' : nowIso,
+            },
+          }
+        );
+        if (!result.matchedCount) {
+          return res.status(404).json({ ok: false, error: 'Correction not found' });
+        }
+        return res.status(200).json({ ok: true, id: correctionId, status, reviewedAt: nowIso });
       }
 
       const record = body.record && typeof body.record === 'object' && !Array.isArray(body.record) ? body.record : {};

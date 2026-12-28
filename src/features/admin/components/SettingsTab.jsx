@@ -11,6 +11,7 @@ import { AdminPasswordCard } from "./AdminPasswordCard";
 import { StatusClassificationCard } from "./StatusClassificationCard";
 import VisualWorkflowModal from "./VisualWorkflowModal";
 import { AddStatusCategorizationModal } from "./AddStatusCategorizationModal";
+import { VoiceCorrectionsCard } from "./VoiceCorrectionsCard";
 import { 
   getSettingsOptions, 
   updateCallCenterOptions,
@@ -56,7 +57,7 @@ export default function SettingsTab() {
     return () => unsub();
   }, []);
 
-  const sectionIds = ["security", "call-center", "whatsapp-templates", "status-rules", "status-stage-mapping", "call-classification", "data-management"];
+  const sectionIds = ["security", "call-center", "whatsapp-templates", "status-rules", "status-stage-mapping", "call-classification", "data-management", "voice-corrections"];
 
   useEffect(() => {
     if (isLoading) return;
@@ -721,6 +722,9 @@ export default function SettingsTab() {
             </div>
           )}
         </div>
+
+        {/* Voice Corrections Review (TejSevak + TGF CRM) */}
+        <VoiceCorrectionsCard />
 
         {/* New Status Categorization Modal */}
         <AddStatusCategorizationModal
