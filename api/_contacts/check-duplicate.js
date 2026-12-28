@@ -35,7 +35,7 @@ export default async function handler(req, res) {
     ensureIndexes(db);
 
     const matches = await db.collection('contacts')
-      .find(queryFilter, { projection: { history: { $slice: -1 } } })
+      .find(queryFilter)
       .limit(10)
       .toArray();
 

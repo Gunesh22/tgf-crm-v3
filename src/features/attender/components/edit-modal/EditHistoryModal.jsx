@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, Trash2, Save } from "lucide-react";
 import { toast } from "react-hot-toast";
@@ -38,28 +38,25 @@ export default function EditHistoryModal({
   onSaveAll,
   mergedHistory
 }) {
-  if (!isOpen) return null;
-
   const [localSettingsVer, setLocalSettingsVer] = useState(0);
 
   useEffect(() => {
+    if (!isOpen) return;
     const unsub = subscribeToSettingsOptions(() => {
       setLocalSettingsVer(v => v + 1);
     });
     return () => unsub();
-  }, []);
+  }, [isOpen]);
 
   const sourceOptionsList = useMemo(() => [...SOURCE_OPTIONS], [localSettingsVer, SOURCE_OPTIONS.length, SOURCE_OPTIONS.join(",")]);
   const statusOptionsList = useMemo(() => [...STATUS_OPTIONS], [localSettingsVer, STATUS_OPTIONS.length, STATUS_OPTIONS.join(",")]);
   const calledForOptionsList = useMemo(() => [...CALLED_FOR_OPTIONS], [localSettingsVer, CALLED_FOR_OPTIONS.length, CALLED_FOR_OPTIONS.join(",")]);
 
-  const [historyList, setHistoryList] = useState(() => {
-    const sourceArr = Array.isArray(mergedHistory) && mergedHistory.length > 0
-      ? mergedHistory
-      : (edited.history || []);
-    return sourceArr.map((h, index) => ({
+  const mapHistoryEntries = (sourceArr) =>
+    (Array.isArray(sourceArr) ? sourceArr : []).map((h, index) => ({
+      ...h,
       id: index,
-      timestamp: h.timestamp || new Date().toISOString(),
+      timestamp: h.timestamp || h.date || h.createdAt || "",
       status: h.status || "",
       remark: h.remark || "",
       attenderName: h.attenderName || edited.attenderName || "Unknown",
@@ -68,23 +65,45 @@ export default function EditHistoryModal({
       callType: h.callType || h.callDirection || edited.callType || edited.callDirection || "outgoing",
       callDirection: h.callDirection || h.callType || edited.callDirection || edited.callType || "outgoing"
     }));
+
+  const hasEditedRef = useRef(false);
+  const [historyList, setHistoryList] = useState(() => {
+    const sourceArr = Array.isArray(mergedHistory) && mergedHistory.length > 0
+      ? mergedHistory
+      : (edited.history || []);
+    return mapHistoryEntries(sourceArr);
   });
+
+  useEffect(() => {
+    if (!isOpen) {
+      hasEditedRef.current = false;
+      return;
+    }
+    if (hasEditedRef.current) return;
+    const sourceArr = Array.isArray(mergedHistory) && mergedHistory.length > 0
+      ? mergedHistory
+      : (edited.history || []);
+    setHistoryList(mapHistoryEntries(sourceArr));
+  }, [isOpen, mergedHistory, edited.history]);
 
   const [saving, setSaving] = useState(false);
 
+  if (!isOpen) return null;
+
   const handleRemoveField = (id) => {
+    hasEditedRef.current = true;
     setHistoryList(prev => {
       const updated = prev.filter(h => h.id !== id);
-      // Immediately sync deletion to parent (wrapped setEdited will update savedRow)
-      const cleanedHistory = updated.map(h => ({
-        timestamp: h.timestamp,
-        status: h.status,
-        remark: h.remark,
-        attenderName: h.attenderName,
-        calledFor: h.calledFor,
-        source: h.source,
-        callType: h.callType || h.callDirection || "outgoing",
-        callDirection: h.callDirection || h.callType || "outgoing",
+      const cleanedHistory = updated.map(({ id: _id, isCurrentDoc, originalIndex, sourceProgram, ...rest }) => ({
+        ...rest,
+        timestamp: rest.timestamp || "",
+        status: rest.status || "",
+        remark: rest.remark || "",
+        attenderName: rest.attenderName || "Unknown",
+        calledFor: rest.calledFor || "",
+        source: rest.source || "",
+        callType: rest.callType || rest.callDirection || "outgoing",
+        callDirection: rest.callDirection || rest.callType || "outgoing",
       }));
       setEdited(prevEdited => {
         const next = { ...prevEdited, history: cleanedHistory };
@@ -97,6 +116,7 @@ export default function EditHistoryModal({
   };
 
   const handleChange = (id, field, value) => {
+    hasEditedRef.current = true;
     setHistoryList(prev =>
       prev.map(h => {
         if (h.id === id) {
@@ -116,16 +136,17 @@ export default function EditHistoryModal({
     setSaving(true);
     const toastId = toast.loading("Saving call history logs...");
     try {
-      // Map back to Firestore schema format
-      const cleanedHistory = historyList.map(h => ({
-        timestamp: h.timestamp || new Date().toISOString(),
-        status: h.status || "",
-        remark: h.remark || "",
-        attenderName: h.attenderName || "Unknown",
-        calledFor: h.calledFor || "",
-        source: h.source || "",
-        callType: h.callType || h.callDirection || "outgoing",
-        callDirection: h.callDirection || h.callType || "outgoing"
+      // Preserve original entry metadata (callId, callPurpose, callStatus, pipelineStage, callbacks, groupMembers, etc.)
+      const cleanedHistory = historyList.map(({ id: _id, isCurrentDoc, originalIndex, sourceProgram, ...rest }) => ({
+        ...rest,
+        timestamp: rest.timestamp || "",
+        status: rest.status || "",
+        remark: rest.remark || "",
+        attenderName: rest.attenderName || "Unknown",
+        calledFor: rest.calledFor || "",
+        source: rest.source || "",
+        callType: rest.callType || rest.callDirection || "outgoing",
+        callDirection: rest.callDirection || rest.callType || "outgoing"
       }));
 
       const latest = cleanedHistory[cleanedHistory.length - 1] || null;

@@ -8,7 +8,7 @@ export const HistoryTimeline = ({
   if (!mergedHistory || mergedHistory.length === 0) return null;
 
   return (
-    <div className="space-y-2 max-h-44 overflow-y-auto pr-1 border border-slate-150/70 rounded-xl p-2 bg-slate-50/40 text-xs">
+    <div className="space-y-2 max-h-72 overflow-y-auto pr-1 border border-slate-150/70 rounded-xl p-2 bg-slate-50/40 text-xs">
       {[...mergedHistory].reverse().map((h, revIdx) => {
         const origIdx = h.originalIndex;
         const calledForStr = h.calledFor || h.called_for || h["Called For"] || "";

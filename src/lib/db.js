@@ -69,9 +69,10 @@ export const fetchAPI = async (endpoint, method = "GET", body = null, extraOptio
 
 // CONTACTS API
 export const getAssignedContacts = async (attenderId, options = {}) => {
-  const { signal, attenderName, purpose = 'initial_mount', device = 'desktop' } = options;
+  const { signal, attenderName, purpose = 'initial_mount', device = 'desktop', includeHistory = false } = options;
   const nameQuery = attenderName ? `&attenderName=${encodeURIComponent(attenderName)}` : '';
-  const tagQuery = `&purpose=${purpose}&device=${device}`;
+  const historyQuery = includeHistory ? '&includeHistory=true' : '';
+  const tagQuery = `&purpose=${purpose}&device=${device}${historyQuery}`;
   return fetchAPI(`/api/contacts/get-assigned?attenderId=${attenderId}${nameQuery}${tagQuery}`, "GET", null, signal ? { signal } : {});
 };
 
@@ -488,7 +489,7 @@ function createLightweightCache(contacts) {
   if (!Array.isArray(contacts)) return [];
   return contacts.map(c => {
     if (!c) return c;
-    const history = Array.isArray(c.history) ? c.history.slice(-5) : [];
+    const history = Array.isArray(c.history) ? c.history.slice(-50) : [];
     return {
       ...c,
       history
@@ -875,7 +876,28 @@ export const findMatchingAttenderState = (attenderStates, attenderId, attenderNa
   }
   return null;
 };
-export const combineContactHistories = (h1 = [], h2 = []) => [...(h1 || []), ...(h2 || [])];
+export const combineContactHistories = (h1 = [], h2 = []) => {
+  const result = [];
+  const seenCallIds = new Set();
+  const seenKeys = new Set();
+  const add = (entry) => {
+    if (!entry || typeof entry !== "object") return;
+    const callId = entry.callId ? String(entry.callId).trim() : "";
+    const ts = String(entry.timestamp || entry.date || entry.createdAt || "").trim();
+    const remark = String(entry.remark || entry.queryDetails || "").trim().toLowerCase();
+    const status = String(entry.status || "").trim().toLowerCase();
+    const att = String(entry.attenderName || entry.attenderId || "").trim().toLowerCase();
+    const key = `${ts}|${att}|${status}|${remark}`;
+    if (callId && seenCallIds.has(callId)) return;
+    if (ts && seenKeys.has(key)) return;
+    if (callId) seenCallIds.add(callId);
+    if (ts) seenKeys.add(key);
+    result.push(entry);
+  };
+  (Array.isArray(h1) ? h1 : []).forEach(add);
+  (Array.isArray(h2) ? h2 : []).forEach(add);
+  return result;
+};
 export const isLeadShared = () => false;
 export const assignContactsToAttender = async () => {};
 export const claimContact = async () => {};

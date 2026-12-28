@@ -126,7 +126,13 @@ export const EditModal = ({
 
   const getNormalizedRow = (customBase = null) => {
     const baseLead = customBase || freshSharedLead || row;
-    const normalized = { ...baseLead, ...row };
+    const isSameFreshLead =
+      baseLead &&
+      baseLead !== row &&
+      (baseLead === freshSharedLead ||
+        (row?.id && String(baseLead.id || baseLead._id || "") === String(row.id || row._id || "")));
+    const normalized = isSameFreshLead ? { ...row, ...baseLead } : { ...baseLead, ...row };
+    const mergedRowBaseHistory = combineContactHistories(row?.history, baseLead?.history);
     
     // Profile & Origin fields: whitelist and normalize from base record
     const profileFields = ["Name", "Phone", "Mobile", "Email", "City", "State", "Khoji", "Tags"];
@@ -147,7 +153,7 @@ export const EditModal = ({
 
     // Lookup ACTIVE attender's own saved working state
     const attState = findMatchingAttenderState(normalized.attenderStates, activeAttenderId || attenderId, activeAttenderName || attenderName);
-    const combinedHistory = combineContactHistories(normalized.history, attState?.history);
+    const combinedHistory = combineContactHistories(mergedRowBaseHistory, attState?.history);
     normalized.history = combinedHistory;
 
     // Call Direction & Call Type must NEVER default to incoming (or outgoing).
@@ -948,26 +954,19 @@ export const EditModal = ({
   const mergedHistory = useMemo(() => {
     const list = [];
 
-    // 1. Current contact's history entries (combine local attender history & top-level document history)
-    const combinedCurrentHist = [];
-    if (Array.isArray(edited.history)) combinedCurrentHist.push(...edited.history);
-    if (Array.isArray(savedRow.history)) {
-      savedRow.history.forEach(h => {
-        if (!combinedCurrentHist.some(ex => ex.timestamp === h.timestamp && ex.remark === h.remark && ex.status === h.status)) {
-          combinedCurrentHist.push(h);
-        }
-      });
-    }
+    // 1. Current contact's history entries (deduped via combineContactHistories)
+    const combinedCurrentHist = combineContactHistories(edited.history, savedRow.history);
 
     combinedCurrentHist.forEach((h, idx) => {
       list.push({
+        ...h,
         status: h.status || "",
         remark: h.remark || "",
         calledFor: h.calledFor || h.called_for || h["Called For"] || "",
         source: h.source || h.sourse || h.Source || "",
         callType: h.callType || h.callDirection || "outgoing",
         attenderName: h.attenderName || "Unknown",
-        timestamp: h.timestamp || new Date().toISOString(),
+        timestamp: h.timestamp || h.date || h.createdAt || "",
         isCurrentDoc: true,
         originalIndex: idx,
         sourceProgram: savedRow.programName || "This Sheet"
@@ -977,7 +976,7 @@ export const EditModal = ({
     // 1b. Also include the standalone remark saved before history tracking existed
     if (savedRow.remark && String(savedRow.remark).trim()) {
       const remarkStr = String(savedRow.remark).trim();
-      const alreadyInHistory = list.some(h => h.remark === remarkStr && h.isCurrentDoc);
+      const alreadyInHistory = list.some(h => String(h.remark || "").trim() === remarkStr && h.isCurrentDoc);
       if (!alreadyInHistory) {
         list.push({
           status: savedRow.status || "",
@@ -1014,13 +1013,14 @@ export const EditModal = ({
           if (Array.isArray(state.history)) {
             state.history.forEach(h => {
               list.push({
+                ...h,
                 status: h.status || "",
                 remark: h.remark || "",
                 calledFor: h.calledFor || h.called_for || h["Called For"] || state["Called For"] || state.calledFor || "",
                 source: h.source || h.sourse || h.Source || state.Source || state.source || "",
                 callType: h.callType || h.callDirection || state.callType || state.callDirection || "outgoing",
                 attenderName: h.attenderName || state.attenderName || "Unknown",
-                timestamp: h.timestamp || new Date().toISOString(),
+                timestamp: h.timestamp || h.date || h.createdAt || "",
                 isCurrentDoc: false,
                 sourceProgram: progName
               });
@@ -1029,8 +1029,13 @@ export const EditModal = ({
           // Standalone remark for this other attender
           if (state.remark && String(state.remark).trim()) {
             const attRemark = String(state.remark).trim();
-            const alreadyInHistory = Array.isArray(state.history) && state.history.some(h => h.remark === attRemark);
-            if (!alreadyInHistory) {
+            const attNameNorm = String(state.attenderName || "").toLowerCase().trim();
+            const alreadyInStateHistory = Array.isArray(state.history) && state.history.some(h => String(h.remark || "").trim() === attRemark);
+            const alreadyInList = list.some(h =>
+              String(h.remark || "").trim() === attRemark &&
+              (!attNameNorm || !h.attenderName || String(h.attenderName).toLowerCase().trim() === attNameNorm)
+            );
+            if (!alreadyInStateHistory && !alreadyInList) {
               list.push({
                 status: state.status || "",
                 remark: attRemark,
@@ -1038,7 +1043,7 @@ export const EditModal = ({
                 source: state.Source || state.source || "",
                 callType: state.callType || state.callDirection || "outgoing",
                 attenderName: state.attenderName || "Unknown",
-                timestamp: state.updatedAt || new Date().toISOString(),
+                timestamp: state.lastCalledAt || state.updatedAt || state.createdAt || new Date().toISOString(),
                 isCurrentDoc: false,
                 sourceProgram: progName
               });
@@ -1062,13 +1067,14 @@ export const EditModal = ({
               if (Array.isArray(state.history)) {
                 state.history.forEach(h => {
                   list.push({
+                    ...h,
                     status: h.status || "",
                     remark: h.remark || "",
                     calledFor: h.calledFor || h.called_for || h["Called For"] || state["Called For"] || state.calledFor || "",
                     source: h.source || h.sourse || h.Source || state.Source || state.source || "",
                     callType: h.callType || h.callDirection || state.callType || state.callDirection || "outgoing",
                     attenderName: h.attenderName || state.attenderName || "Unknown",
-                    timestamp: h.timestamp || new Date().toISOString(),
+                    timestamp: h.timestamp || h.date || h.createdAt || "",
                     isCurrentDoc: false,
                     sourceProgram: attProgName
                   });
@@ -1076,8 +1082,13 @@ export const EditModal = ({
               }
               if (state.remark && String(state.remark).trim()) {
                 const attRemark = String(state.remark).trim();
-                const alreadyInStateHistory = Array.isArray(state.history) && state.history.some(h => h.remark === attRemark);
-                if (!alreadyInStateHistory) {
+                const attNameNorm = String(state.attenderName || "").toLowerCase().trim();
+                const alreadyInStateHistory = Array.isArray(state.history) && state.history.some(h => String(h.remark || "").trim() === attRemark);
+                const alreadyInList = list.some(h =>
+                  String(h.remark || "").trim() === attRemark &&
+                  (!attNameNorm || !h.attenderName || String(h.attenderName).toLowerCase().trim() === attNameNorm)
+                );
+                if (!alreadyInStateHistory && !alreadyInList) {
                   list.push({
                     status: state.status || "",
                     remark: attRemark,
@@ -1085,7 +1096,7 @@ export const EditModal = ({
                     source: state.Source || state.source || "",
                     callType: state.callType || state.callDirection || "outgoing",
                     attenderName: state.attenderName || "Unknown",
-                    timestamp: state.updatedAt || new Date().toISOString(),
+                    timestamp: state.lastCalledAt || state.updatedAt || state.createdAt || new Date().toISOString(),
                     isCurrentDoc: false,
                     sourceProgram: attProgName
                   });
@@ -1099,23 +1110,25 @@ export const EditModal = ({
         if (Array.isArray(m.history)) {
           m.history.forEach(h => {
             list.push({
+              ...h,
               status: h.status || "",
               remark: h.remark || "",
               calledFor: h.calledFor || h.called_for || h["Called For"] || "",
               source: h.source || h.sourse || h.Source || "",
               callType: h.callType || h.callDirection || "outgoing",
               attenderName: h.attenderName || "Unknown",
-              timestamp: h.timestamp || new Date().toISOString(),
+              timestamp: h.timestamp || h.date || h.createdAt || "",
               isCurrentDoc: false,
               sourceProgram: progName
             });
           });
         }
-        // Also include standalone remark from duplicate if no history
+        // Also include standalone remark from duplicate if not already in history/list
         if (m.remark && String(m.remark).trim()) {
           const dupRemark = String(m.remark).trim();
-          const alreadyInDupHistory = Array.isArray(m.history) && m.history.some(h => h.remark === dupRemark);
-          if (!alreadyInDupHistory) {
+          const alreadyInDupHistory = Array.isArray(m.history) && m.history.some(h => String(h.remark || "").trim() === dupRemark);
+          const alreadyInList = list.some(h => String(h.remark || "").trim() === dupRemark);
+          if (!alreadyInDupHistory && !alreadyInList) {
             list.push({
               status: m.status || "",
               remark: dupRemark,
@@ -1123,7 +1136,7 @@ export const EditModal = ({
               source: m.Source || m.source || "",
               callType: m.callType || m.callDirection || "outgoing",
               attenderName: m.assignedName || m.attenderName || "Unknown",
-              timestamp: m.updatedAt?.toDate?.()?.toISOString?.() || m.updatedAt || m.createdAt?.toDate?.()?.toISOString?.() || m.createdAt || new Date().toISOString(),
+              timestamp: m.lastCalledAt || m.updatedAt?.toDate?.()?.toISOString?.() || m.updatedAt || m.createdAt?.toDate?.()?.toISOString?.() || m.createdAt || new Date().toISOString(),
               isCurrentDoc: false,
               sourceProgram: progName
             });
@@ -1153,32 +1166,41 @@ export const EditModal = ({
       return timeA - timeB;
     });
 
-    // Semantic Deduplication: Filter out any entries with identical remarks or close timestamps/statuses
+    // Deduplicate while keeping distinct calls (same callId or same timestamp+status+remark+attender)
     const uniqueList = [];
+    const seenCallIds = new Set();
     const clean = s => String(s || "").trim().toLowerCase();
 
     list.forEach(item => {
+      const itemCallId = item.callId ? String(item.callId).trim() : "";
+      if (itemCallId) {
+        if (seenCallIds.has(itemCallId)) return;
+        seenCallIds.add(itemCallId);
+        uniqueList.push(item);
+        return;
+      }
+
       const itemRemark = clean(item.remark);
       const itemStatus = clean(item.status);
+      const itemAtt = clean(item.attenderName);
       const itemMs = getMs(item.timestamp);
 
       const isDuplicate = uniqueList.some(ex => {
         const exRemark = clean(ex.remark);
         const exStatus = clean(ex.status);
+        const exAtt = clean(ex.attenderName);
         const exMs = getMs(ex.timestamp);
 
-        const timeDiff = (itemMs > 0 && exMs > 0) ? Math.abs(itemMs - exMs) : 0;
+        const timeDiff = (itemMs > 0 && exMs > 0) ? Math.abs(itemMs - exMs) : Infinity;
 
-        // Rule 1: Identical non-empty remarks are strictly deduplicated
-        if (itemRemark && exRemark && itemRemark === exRemark) {
+        // Exact same call event (within 15s, same attender, same status & remark)
+        if (timeDiff < 15000 && itemStatus === exStatus && itemRemark === exRemark && (!itemAtt || !exAtt || itemAtt === exAtt)) {
           return true;
         }
-
-        // Rule 2: Same status logged within 15 seconds of each other (only if remarks are also identical)
-        if (itemStatus && exStatus && itemStatus === exStatus && itemRemark === exRemark) {
-          if (timeDiff < 15000) return true;
+        // Fallback entry without its own timestamp matching an existing entry with identical status, remark & attender
+        if (itemMs === 0 && itemRemark && exRemark && itemStatus === exStatus && itemRemark === exRemark && (!itemAtt || !exAtt || itemAtt === exAtt)) {
+          return true;
         }
-
         return false;
       });
 
@@ -1898,16 +1920,6 @@ export const EditModal = ({
         };
       }
 
-      // Combine top-level history with active attender's updated history so global entries (e.g. Reg.Done) are preserved
-      const mergedDocHistory = Array.isArray(savedRow.history) ? [...savedRow.history] : [];
-      if (Array.isArray(updates.history)) {
-        updates.history.forEach(h => {
-          if (!mergedDocHistory.some(ex => ex.timestamp === h.timestamp && ex.remark === h.remark && ex.status === h.status)) {
-            mergedDocHistory.push(h);
-          }
-        });
-      }
-
       let finalAuthoritativePayload = null;
       let savedDocId = targetDocId;
 
@@ -1948,14 +1960,7 @@ export const EditModal = ({
             _id: res.updatedContact._id || res.updatedContact.id || targetDocId
           };
         } else {
-          const mergedDocHistory = Array.isArray(savedRow.history) ? [...savedRow.history] : [];
-          if (Array.isArray(updates.history)) {
-            updates.history.forEach(h => {
-              if (!mergedDocHistory.some(ex => ex.timestamp === h.timestamp && ex.remark === h.remark && ex.status === h.status)) {
-                mergedDocHistory.push(h);
-              }
-            });
-          }
+          const mergedDocHistory = combineContactHistories(savedRow.history, updates.history);
           const progKey = String(updates.calledFor || targetEdited.calledFor || updates["Called For"] || targetEdited["Called For"] || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
           const currentProgStates = { ...(targetEdited.programStates || {}) };
           if (activeAttenderId && progKey) {
