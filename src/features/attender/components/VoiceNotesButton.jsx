@@ -43,7 +43,6 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
       return;
     }
 
-    // Lazy-load the compressed CMU sound dictionary in the background on mic tap
     loadCmuPhoneticIndex();
 
     try {

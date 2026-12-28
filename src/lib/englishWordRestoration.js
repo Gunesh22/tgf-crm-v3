@@ -2293,25 +2293,20 @@ export function replaceKnownPhrases(text) {
 export function restoreEnglishWord(devanagariWord) {
   if (!devanagariWord || !/[\u0900-\u097F]/.test(devanagariWord)) return null;
 
-  // 1. Organisation and proper names
   if (ORGANISATION_VOCABULARY[devanagariWord]) {
     return ORGANISATION_VOCABULARY[devanagariWord];
   }
 
-  // 2. Program names and phonetic variants (exact)
   if (PROGRAM_VOCABULARY[devanagariWord]) {
     return PROGRAM_VOCABULARY[devanagariWord];
   }
 
-  // 2b. Internal program aliases / abbreviations (exact)
   if (PROGRAM_ALIASES[devanagariWord]) {
     return PROGRAM_ALIASES[devanagariWord];
   }
 
-  // 3. Common English vocabulary (exact match only — no fuzzy rewriting of Hindi words)
   const exact = EXACT_DEVANAGARI_TO_ENGLISH.get(devanagariWord);
   if (exact) return exact;
 
-  // 4. Fallback handled by hinglishTransliterate (Hindi-to-Roman transliteration)
   return null;
 }

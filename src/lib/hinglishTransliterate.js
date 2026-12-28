@@ -158,17 +158,13 @@ function transliterateWord(word) {
   if (!word) return '';
   if (!/[\u0900-\u097F]/.test(word)) return word;
 
-  // 1. Exact org/program/alias/curated English dictionary
   const restoredEnglish = restoreEnglishWord(word);
   if (restoredEnglish) return restoredEnglish;
 
-  // 2. Explicit Hindi overrides (never rewritten by phonetic matcher)
   if (HINDI_OVERRIDES[word]) return HINDI_OVERRIDES[word];
 
-  // 3. Fallback transliteration
   const romanApprox = transliterateHindiWord(word);
 
-  // 4. Conservative compressed CMU phonetic match (118,638 words, lazy-loaded)
   const cmuMatch = findEnglishBySound(romanApprox);
   if (cmuMatch) return cmuMatch;
 

@@ -1,7 +1,3 @@
-// Lazy-loaded phonetic matcher backed by the compact precomputed CMU index
-// served from /cmu-sounds.txt (~506 KB Brotli / ~626 KB Gzip, 118,638 words).
-// Initial page load pays 0 KB; the index loads once when voice typing starts.
-
 const MIN_SOUND_LENGTH = 7;
 const MAX_EDIT_DISTANCE_RATIO = 0.12;
 const MIN_AMBIGUITY_MARGIN = 0.04;
@@ -132,7 +128,6 @@ export function findEnglishBySound(romanApprox) {
   const direct = matchSingleSound(inputSound);
   if (direct) return direct;
 
-  // Handle regular English plurals (e.g. "instrakshans" -> "instructions")
   if (inputSound.endsWith('s') && inputSound.length - 1 >= MIN_SOUND_LENGTH) {
     const singular = matchSingleSound(inputSound.slice(0, -1));
     if (singular && !singular.endsWith('s')) {
@@ -141,9 +136,4 @@ export function findEnglishBySound(romanApprox) {
   }
 
   return null;
-}
-
-// Exported for offline Node verification tests only.
-export function __initCmuIndexFromText(raw) {
-  soundIndex = buildIndex(raw);
 }
