@@ -9,10 +9,16 @@ const MIN_AMBIGUITY_MARGIN = 0.04;
 let soundIndex = null;
 let loadPromise = null;
 
+const VOWELS = new Set(['a', 'e', 'i', 'o', 'u']);
+
 function normalizeSound(value) {
   return value
     .toLowerCase()
     .replace(/[^a-z]/g, '')
+    .replace(/ph/g, 'f')
+    .replace(/oo/g, 'u')
+    .replace(/ee/g, 'i')
+    .replace(/kv/g, 'kw')
     .replace(/(.)\1+/g, '$1');
 }
 
@@ -67,7 +73,8 @@ function editDistance(a, b) {
     const ai = a[i - 1];
     for (let j = 1; j <= b.length; j += 1) {
       const old = prev[j];
-      const cost = ai === b[j - 1] ? 0 : 1;
+      const bj = b[j - 1];
+      const cost = ai === bj ? 0 : VOWELS.has(ai) && VOWELS.has(bj) ? 0.25 : 1;
       const ins = prev[j] + 1;
       const del = prev[j - 1] + 1;
       const sub = diag + cost;
@@ -79,11 +86,8 @@ function editDistance(a, b) {
   return prev[b.length];
 }
 
-export function findEnglishBySound(romanApprox) {
-  if (!soundIndex || !romanApprox) return null;
-
-  const inputSound = normalizeSound(romanApprox);
-  if (inputSound.length < MIN_SOUND_LENGTH) return null;
+function matchSingleSound(inputSound) {
+  if (!soundIndex || inputSound.length < MIN_SOUND_LENGTH) return null;
 
   const candidates = soundIndex.get(inputSound[0]);
   if (!candidates) return null;
@@ -101,10 +105,12 @@ export function findEnglishBySound(romanApprox) {
     const score = dist / maxLen;
 
     if (score < bestScore) {
-      secondBestScore = bestScore;
+      if (bestWord && candidate.word !== bestWord) {
+        secondBestScore = bestScore;
+      }
       bestScore = score;
       bestWord = candidate.word;
-    } else if (score < secondBestScore) {
+    } else if (candidate.word !== bestWord && score < secondBestScore) {
       secondBestScore = score;
     }
   }
@@ -115,6 +121,26 @@ export function findEnglishBySound(romanApprox) {
   }
 
   return bestWord || null;
+}
+
+export function findEnglishBySound(romanApprox) {
+  if (!soundIndex || !romanApprox) return null;
+
+  const inputSound = normalizeSound(romanApprox);
+  if (inputSound.length < MIN_SOUND_LENGTH) return null;
+
+  const direct = matchSingleSound(inputSound);
+  if (direct) return direct;
+
+  // Handle regular English plurals (e.g. "instrakshans" -> "instructions")
+  if (inputSound.endsWith('s') && inputSound.length - 1 >= MIN_SOUND_LENGTH) {
+    const singular = matchSingleSound(inputSound.slice(0, -1));
+    if (singular && !singular.endsWith('s')) {
+      return `${singular}s`;
+    }
+  }
+
+  return null;
 }
 
 // Exported for offline Node verification tests only.

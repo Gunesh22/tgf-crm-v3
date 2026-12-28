@@ -61,6 +61,7 @@ const HINDI_OVERRIDES = {
   वे: 'wo',
   शादी: 'shaadi',
   घंटा: 'ghanta',
+  साल: 'saal',
   सेंटरपर: 'center par',
 };
 
