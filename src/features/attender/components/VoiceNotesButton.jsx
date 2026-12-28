@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { devanagariToHinglish } from "../../../lib/hinglishTransliterate";
+import { loadCmuPhoneticIndex } from "../../../lib/cmuPhoneticMatcher";
 
 function getSpeechRecognitionCtor() {
   if (typeof window === "undefined") return null;
@@ -41,6 +42,9 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
       setErrorMsg("Voice typing works in Chrome on Android/Desktop.");
       return;
     }
+
+    // Lazy-load the compressed CMU sound dictionary in the background on mic tap
+    loadCmuPhoneticIndex();
 
     try {
       const rec = new Ctor();

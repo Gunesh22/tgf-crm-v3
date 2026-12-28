@@ -1,4 +1,5 @@
 import { replaceKnownPhrases, restoreEnglishWord } from './englishWordRestoration';
+import { findEnglishBySound } from './cmuPhoneticMatcher';
 
 const HINDI_OVERRIDES = {
   शिविर: 'shivir',
@@ -92,15 +93,7 @@ const ANUSVARA = 'ं';
 const CHANDRABINDU = 'ँ';
 const VISARGA = 'ः';
 
-function transliterateWord(word) {
-  if (!word) return '';
-  if (!/[\u0900-\u097F]/.test(word)) return word;
-
-  const restoredEnglish = restoreEnglishWord(word);
-  if (restoredEnglish) return restoredEnglish;
-
-  if (HINDI_OVERRIDES[word]) return HINDI_OVERRIDES[word];
-
+function transliterateHindiWord(word) {
   const chars = Array.from(word);
   let out = '';
 
@@ -158,6 +151,27 @@ function transliterateWord(word) {
   }
 
   return out;
+}
+
+function transliterateWord(word) {
+  if (!word) return '';
+  if (!/[\u0900-\u097F]/.test(word)) return word;
+
+  // 1. Exact org/program/alias/curated English dictionary
+  const restoredEnglish = restoreEnglishWord(word);
+  if (restoredEnglish) return restoredEnglish;
+
+  // 2. Explicit Hindi overrides (never rewritten by phonetic matcher)
+  if (HINDI_OVERRIDES[word]) return HINDI_OVERRIDES[word];
+
+  // 3. Fallback transliteration
+  const romanApprox = transliterateHindiWord(word);
+
+  // 4. Conservative compressed CMU phonetic match (118,638 words, lazy-loaded)
+  const cmuMatch = findEnglishBySound(romanApprox);
+  if (cmuMatch) return cmuMatch;
+
+  return romanApprox;
 }
 
 export function devanagariToHinglish(text) {
