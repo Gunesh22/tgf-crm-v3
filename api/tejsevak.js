@@ -15,6 +15,7 @@ function applyCors(req, res) {
   const origin = req.headers.origin || '';
   if (
     ALLOWED_ORIGINS.has(origin) ||
+    /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin) ||
     /^http:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin)
   ) {
     res.setHeader('Access-Control-Allow-Origin', origin);
