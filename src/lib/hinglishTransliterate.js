@@ -1,4 +1,4 @@
-import { restoreEnglishWord } from './englishWordRestoration';
+import { replaceKnownPhrases, restoreEnglishWord } from './englishWordRestoration';
 
 const HINDI_OVERRIDES = {
   शिविर: 'shivir',
@@ -162,7 +162,7 @@ function transliterateWord(word) {
 
 export function devanagariToHinglish(text) {
   if (!text) return '';
-  const normalized = text.replace(/[।॥]+/g, '. ');
+  const normalized = replaceKnownPhrases(text.replace(/[।॥]+/g, '. '));
   return normalized
     .split(/(\s+)/)
     .map((token) => {

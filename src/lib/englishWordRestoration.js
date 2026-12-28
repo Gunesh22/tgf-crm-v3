@@ -2116,6 +2116,112 @@ for (const entry of ENGLISH_VOCAB_ENTRIES) {
   }
 }
 
+export const MULTI_WORD_PHRASES = [
+  // Multi-word organisation names
+  ['तेजज्ञान फाउंडेशन', 'Tejgyan Foundation'],
+  ['हैप्पी थॉट्स', 'Happy Thoughts'],
+  ['हैप्पी थॉट', 'Happy Thoughts'],
+  ['मनन आश्रम', 'Manan Ashram'],
+  ['एमएनएन आश्रम', 'MNN Ashram'],
+  // Multi-word program & event names (longest first)
+  ['11 दिन ध्यान चैलेंज', '11 Days Dhyan Challenge'],
+  ['ग्यारह दिन ध्यान चैलेंज', '11 Days Dhyan Challenge'],
+  ['15 दिन ध्यान चैलेंज', '15 Days Dhyan Challenge'],
+  ['पंद्रह दिन ध्यान चैलेंज', '15 Days Dhyan Challenge'],
+  ['15 दिन चैलेंज', '15 Days Challenge'],
+  ['पंद्रह दिन चैलेंज', '15 Days Challenge'],
+  ['स्पिरिचुअल हेल्थ कैंप', 'Spiritual Health Camp'],
+  ['महा आसमानी शिविर', 'Maha Asmani Shivir'],
+  ['महा आस्मानी शिविर', 'Maha Asmani Shivir'],
+  ['महा अस्मानी शिविर', 'Maha Asmani Shivir'],
+  ['मिनी महा आसमानी', 'Mini Mahaasmani'],
+  ['मिनी महा आस्मानी', 'Mini Mahaasmani'],
+  ['मिनी महा अस्मानी', 'Mini Mahaasmani'],
+  ['महा आसमानी', 'Maha Asmani'],
+  ['महा आस्मानी', 'Maha Asmani'],
+  ['महा अस्मानी', 'Maha Asmani'],
+  ['मिनी अस्मानी', 'Mini Asmani'],
+  ['मिनी आसमानी', 'Mini Asmani'],
+  ['मिनी एमए', 'Mini MA'],
+  ['ऑनलाइन एमए', 'Online MA'],
+  ['ऑफलाइन एमए', 'Offline MA'],
+  ['स्पेशल एमए', 'Special MA'],
+  ['पितृपक्ष एमए', 'Pitrupaksh-MA'],
+  ['ऑन एमए', 'On MA'],
+  ['ऑफ एमए', 'Off MA'],
+  ['एमए शिविर', 'MA Shivir'],
+  ['एसएचएसएच शिविर', 'SHSH Shivir'],
+  ['स्पिरिचुअल एचसी', 'Spiritual HC'],
+  ['स्पिरिचुअल एच', 'Spiritual H'],
+  ['स्वास्थ्य शिविर', 'Swasthya Shivir'],
+  ['स्वास्थ शिविर', 'Swasthya Shivir'],
+  ['निवासी शिविर', 'Niwasi Shivir'],
+  ['निवास शिविर', 'Niwasi Shivir'],
+  ['हेल्थ शिविर', 'Health Shivir'],
+  ['आश्रम विजिट', 'Ashram Visit'],
+  ['आश्रम भेंट', 'Ashram Visit'],
+  ['किड्स शिविर', 'Kids Shivir'],
+  ['मिनी शिविर', 'Mini Shivir'],
+  ['ध्यान चैलेंज', 'Dhyan Challenge'],
+  ['ध्यान मैराथन', 'Dhyan Marathon'],
+  ['अखंड ध्यान', 'Akhand Dhyan'],
+  ['मैजिक माइंडसेट', 'Magic Mindset'],
+  ['बेसिक सीबीटी', 'Basic CBT'],
+  ['एडवांस सीबीटी', 'Advanced CBT'],
+  ['सीबीटी एडवांस', 'CBT Advance'],
+  ['बेसिक ब्रीदिंग', 'Basic Breathing'],
+  ['एडवांस ब्रीदिंग', 'Advance Breathing'],
+  ['ब्रीदिंग मेडिटेशन', 'Breathing Meditation'],
+  ['डिप्रेशन प्रोग्राम', 'Depression Program'],
+  ['डिप्रेशन एक्सपेरिमेंट', 'Depression Experiment'],
+  ['स्ट्रेस टू ब्लेस', 'Stress to Bless'],
+  ['हेयर प्रोग्राम', 'Hair Program'],
+  ['स्पाइन एडवांस', 'Spine Advance'],
+  ['डाइजेस्टिव एडवांस', 'Digestive Advance'],
+  ['बुक्स कॉल', 'Books Calls'],
+  ['स्टडी सेशन', 'Study Session'],
+  ['शेयरिंग एक्सपीरियंस', 'Sharing Experience'],
+  ['इन्विटेशन कॉल', 'Invitation Call'],
+  ['इनविटेशन कॉल', 'Invitation Call'],
+  ['पेंडिंग रिक्वेस्ट', 'Pending Requests'],
+  ['स्ट्रेस मैनेजमेंट', 'Stress Management'],
+  ['हैप्पीनेस प्रोग्राम', 'Happiness Program'],
+  ['वेलनेस प्रोग्राम', 'Wellness Program'],
+  ['अवेयरनेस प्रोग्राम', 'Awareness Program'],
+  ['हेल्थ कैंप', 'Health Camp'],
+  ['हेल्थ प्रोग्राम', 'Health Program'],
+  ['ध्यान प्रोग्राम', 'Dhyan Program'],
+  ['ध्यान सेशन', 'Dhyan Session'],
+  ['ब्रीदिंग सेशन', 'Breathing Session'],
+  ['ऑनलाइन सेशन', 'Online Session'],
+  ['ऑफलाइन सेशन', 'Offline Session'],
+  ['फ्री सेशन', 'Free Session'],
+  ['स्पेशल सेशन', 'Special Session'],
+  // Common multi-word English/CRM phrases split by speech recognition
+  ['सुपर ह्यूमन', 'Superhuman'],
+  ['सुपर हुमन', 'Superhuman'],
+  ['फॉलो अप', 'follow-up'],
+  ['स्विच्ड ऑफ', 'switched off'],
+  ['स्विच ऑफ', 'switch off'],
+  ['मिस्ड कॉल', 'missed call'],
+  ['नो आंसर', 'no answer'],
+  ['नो रिस्पॉन्स', 'no response'],
+  ['टीम लीडर', 'team leader'],
+  ['मेंटल हेल्थ', 'mental health'],
+];
+
+export function replaceKnownPhrases(text) {
+  if (!text || !/[\u0900-\u097F]/.test(text)) return text;
+  let out = text;
+  for (const [phrase, replacement] of MULTI_WORD_PHRASES) {
+    if (!out.includes(phrase)) continue;
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(?<![\\u0900-\\u097F])${escaped}(?![\\u0900-\\u097F])`, 'g');
+    out = out.replace(re, replacement);
+  }
+  return out;
+}
+
 export function restoreEnglishWord(devanagariWord) {
   if (!devanagariWord || !/[\u0900-\u097F]/.test(devanagariWord)) return null;
 
