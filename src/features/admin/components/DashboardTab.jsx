@@ -900,6 +900,85 @@ export default function DashboardTab({
     return filteredLogs.filter(l => l.isHistory).length;
   }, [filteredLogs]);
 
+  const physicalCallsList = useMemo(() => {
+    return filteredLogs.filter(l => l.isHistory).map((l, idx) => {
+      const ts = parseTimestamp(l.timestamp || l.createdAt || l.updatedAt);
+      return {
+        ...l,
+        id: l.id || `call_${idx}`,
+        name: renderVal(l.Name || l.contactName || l.name, "Unknown"),
+        phone: renderVal(getContactPhone(l) || l.Phone || l.phone, "—"),
+        city: renderVal(l.city || l.City, "—"),
+        khoji: renderVal(l.Khoji || l.khoji, "—"),
+        calledFor: renderVal(l.calledFor || l.programName, "—"),
+        attender: renderVal(l.attenderName || l.assignedTo, "Unassigned"),
+        status: renderVal(getCanonicalStatus(l.status) || l.status, "Pending"),
+        dateTime: formatDateTimeNoSeconds(ts),
+        timestamp: ts,
+        remark: renderVal(l.remark, "—")
+      };
+    });
+  }, [filteredLogs]);
+
+  const getAttenderPhysicalCalls = (att) => {
+    const targetName = String(att?.name || "").toLowerCase().trim();
+    const targetId = att?.id ? String(att.id).toLowerCase().trim() : "";
+    return physicalCallsList.filter(log => {
+      const rawName = (log.attenderName || "").trim() || "Unknown Attender";
+      const normName = rawName.toLowerCase();
+      const foundAttender = (attenders || []).find(a => (a.name || "").toLowerCase().trim() === normName);
+      const canonicalName = (foundAttender ? foundAttender.name : rawName).toLowerCase().trim();
+      const canonicalId = String(foundAttender ? foundAttender.id : (log.attenderId && log.attenderId !== "unknown" && log.attenderId !== "legacy" ? log.attenderId : normName)).toLowerCase().trim();
+      if (targetName && canonicalName === targetName) return true;
+      if (targetId && targetId !== "unknown" && targetId !== "legacy" && canonicalId === targetId) return true;
+      return false;
+    });
+  };
+
+  const getAttenderRegs = (att) => {
+    const targetName = String(att?.name || "").toLowerCase().trim();
+    const targetId = att?.id ? String(att.id).toLowerCase().trim() : "";
+    return programRegistrationsList.filter(reg => {
+      const rawOwnerName = (reg.leadOwnerName || reg.attenderName || reg.attender || reg.assignedTo || "").trim() || "Unknown Attender";
+      const normOwnerName = rawOwnerName.toLowerCase();
+      const foundAttender = (attenders || []).find(a =>
+        (a.name || "").toLowerCase().trim() === normOwnerName ||
+        (a.id && reg.leadOwnerId && String(a.id) === String(reg.leadOwnerId)) ||
+        (a.id && reg.attenderId && String(a.id) === String(reg.attenderId))
+      );
+      const canonicalName = (foundAttender ? foundAttender.name : rawOwnerName).toLowerCase().trim();
+      const canonicalId = String(foundAttender ? foundAttender.id : (reg.leadOwnerId || (reg.attenderId && reg.attenderId !== "unknown" && reg.attenderId !== "legacy" ? reg.attenderId : normOwnerName))).toLowerCase().trim();
+      if (targetName && canonicalName === targetName) return true;
+      if (targetId && canonicalId === targetId) return true;
+      return false;
+    });
+  };
+
+  const getOperatorEntries = (op) => {
+    const targetId = op?.id ? String(op.id).toLowerCase().trim() : "";
+    const targetName = String(op?.name || "").toLowerCase().trim();
+    return physicalCallsList.filter(log => {
+      const opId = log.dataEntryOperatorId ? String(log.dataEntryOperatorId).toLowerCase().trim() : "";
+      const opName = (log.dataEntryOperatorName || log.enteredBy || "").toLowerCase().trim();
+      if (!opId && !opName) return false;
+      if (targetId && opId && targetId === opId) return true;
+      if (targetName && opName && targetName === opName) return true;
+      if (targetId && opName && targetId === opName) return true;
+      if (targetName && opId && targetName === opId) return true;
+      return false;
+    });
+  };
+
+  const openDashboardInspect = (title, subtitle, items, type = "interested_calls", extra = {}) => {
+    setInspectModal({
+      title,
+      subtitle,
+      type,
+      items: Array.isArray(items) ? items : [],
+      ...extra
+    });
+  };
+
   const totalInterestedCalls = useMemo(() => {
     return filteredLogs.filter(l => l.isHistory && getCanonicalStatus(l.status) === "Interested").length;
   }, [filteredLogs]);
@@ -1538,7 +1617,18 @@ export default function DashboardTab({
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {[
-          { label: "Total Calls", value: totalPhysicalCalls, sub: "Physical call events (contact.history)" },
+          {
+            label: "Total Calls",
+            value: totalPhysicalCalls,
+            sub: "Physical call events (contact.history)",
+            inspectable: true,
+            onClickInspect: () => openDashboardInspect(
+              "Total Calls — Physical Call Events",
+              `All ${physicalCallsList.length} physical call events in the selected period`,
+              physicalCallsList,
+              "interested_calls"
+            )
+          },
           { 
             label: "Total Registrations", 
             value: programRegistrationsList.length, 
@@ -1570,15 +1660,23 @@ export default function DashboardTab({
             }
           },
         ].map(s => (
-          <div key={s.label} className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs flex flex-col justify-between">
+          <div
+            key={s.label}
+            role="button"
+            tabIndex={0}
+            onClick={s.onClickInspect}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); s.onClickInspect?.(); } }}
+            className="bg-white hover:bg-slate-50/80 p-3.5 rounded-lg border border-slate-200 hover:border-indigo-300 shadow-2xs flex flex-col justify-between transition-all cursor-pointer group"
+            title={`Click to inspect ${s.label}`}
+          >
             <div>
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">{s.label}</p>
+                <p className="text-[11px] font-semibold text-slate-500 group-hover:text-indigo-700 uppercase tracking-wider transition-colors">{s.label}</p>
                 {s.inspectable && (
                   <button
                     type="button"
-                    onClick={s.onClickInspect}
-                    className="px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                    onClick={(e) => { e.stopPropagation(); s.onClickInspect?.(); }}
+                    className="px-2 py-0.5 bg-emerald-50 group-hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
                     title={`Inspect ${s.label}`}
                   >
                     <Eye size={12} /> Inspect
@@ -1588,7 +1686,7 @@ export default function DashboardTab({
               {isDataLoading ? (
                 <div className="h-8 w-24 bg-slate-200 animate-pulse rounded-md mt-1" />
               ) : (
-                <p className={`text-2xl font-bold ${s.color || "text-slate-900"} mt-1`}>{s.value}</p>
+                <p className={`text-2xl font-bold ${s.color || "text-slate-900"} mt-1 tabular-nums`}>{s.value}</p>
               )}
             </div>
             <p className="text-xs text-slate-400 mt-1">{s.sub}</p>
@@ -1613,9 +1711,20 @@ export default function DashboardTab({
                     outerRadius={75}
                     innerRadius={45}
                     paddingAngle={2}
+                    className="cursor-pointer"
+                    onClick={(entry) => {
+                      const outcomeName = entry?.name || entry?.payload?.name;
+                      if (!outcomeName) return;
+                      openDashboardInspect(
+                        `Call Outcome — ${outcomeName}`,
+                        `${entry?.value || 0} physical calls with outcome "${outcomeName}"`,
+                        physicalCallsList.filter(l => (getCanonicalStatus(l.status) || "Pending") === outcomeName),
+                        "interested_calls"
+                      );
+                    }}
                   >
                     {outcomeData.map((_, i) => (
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} className="focus:outline-none" />
+                      <Cell key={i} fill={COLORS[i % COLORS.length]} className="focus:outline-none cursor-pointer" />
                     ))}
                   </Pie>
                   <Tooltip
@@ -1629,16 +1738,27 @@ export default function DashboardTab({
               {(() => {
                 const total = outcomeData.reduce((sum, item) => sum + item.value, 0);
                 return outcomeData.map((item, i) => (
-                  <div key={item.name} className="flex items-center justify-between py-0.5 border-b border-slate-100 last:border-0 min-w-0">
+                  <button
+                    type="button"
+                    key={item.name}
+                    onClick={() => openDashboardInspect(
+                      `Call Outcome — ${renderVal(item.name)}`,
+                      `${item.value} physical calls with outcome "${renderVal(item.name)}"`,
+                      physicalCallsList.filter(l => (getCanonicalStatus(l.status) || "Pending") === item.name),
+                      "interested_calls"
+                    )}
+                    className="w-full flex items-center justify-between py-1 px-1.5 rounded hover:bg-slate-100 border-b border-slate-100 last:border-0 min-w-0 cursor-pointer text-left transition-colors"
+                    title={`Click to inspect ${renderVal(item.name)} calls`}
+                  >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
                       <span className="truncate text-slate-700" title={renderVal(item.name)}>{renderVal(item.name)}</span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0 ml-1">
-                      <span className="text-slate-900 font-semibold">{item.value}</span>
-                      <span className="text-slate-400 text-[10px]">({total ? ((item.value / total) * 100).toFixed(0) : 0}%)</span>
+                      <span className="text-slate-900 font-semibold tabular-nums">{item.value}</span>
+                      <span className="text-slate-400 text-[10px] tabular-nums">({total ? ((item.value / total) * 100).toFixed(0) : 0}%)</span>
                     </div>
-                  </div>
+                  </button>
                 ));
               })()}
             </div>
@@ -1654,7 +1774,23 @@ export default function DashboardTab({
                 <XAxis type="number" tick={{ fontSize: 11, fill: "#64748b" }} />
                 <YAxis dataKey="name" type="category" width={85} tick={{ fontSize: 11, fill: "#334155" }} />
                 <Tooltip contentStyle={{ background: "#0f172a", border: "none", borderRadius: "6px", color: "#fff", fontSize: "12px" }} />
-                <Bar dataKey="total" fill="#6366f1" radius={[0, 4, 4, 0]} />
+                <Bar
+                  dataKey="total"
+                  fill="#6366f1"
+                  radius={[0, 4, 4, 0]}
+                  className="cursor-pointer"
+                  onClick={(data) => {
+                    const att = data?.payload || data;
+                    if (!att?.name) return;
+                    const calls = getAttenderPhysicalCalls(att);
+                    openDashboardInspect(
+                      `${renderVal(att.name)} — Total Calls`,
+                      `${calls.length} physical calls by ${renderVal(att.name)}`,
+                      calls,
+                      "interested_calls"
+                    );
+                  }}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -1682,9 +1818,25 @@ export default function DashboardTab({
                     outerRadius={65}
                     innerRadius={35}
                     paddingAngle={2}
+                    className="cursor-pointer"
+                    onClick={(entry) => {
+                      const pName = entry?.name || entry?.payload?.name;
+                      if (!pName) return;
+                      const key = pName.toLowerCase().includes("query") ? "QUERY" : pName.toLowerCase().includes("reminder") ? "REMINDER" : "SALES";
+                      const items = physicalCallsList.filter(l => {
+                        const p = String(l.purpose || l.callPurpose || "SALES").toUpperCase();
+                        return key === "SALES" ? (p !== "QUERY" && p !== "REMINDER") : p === key;
+                      });
+                      openDashboardInspect(
+                        `Call Purpose — ${pName}`,
+                        `${items.length} ${pName.toLowerCase()} in the selected period`,
+                        items,
+                        "interested_calls"
+                      );
+                    }}
                   >
                     {callPurposeData.map((entry, i) => (
-                      <Cell key={i} fill={entry.fill} className="focus:outline-none" />
+                      <Cell key={i} fill={entry.fill} className="focus:outline-none cursor-pointer" />
                     ))}
                   </Pie>
                   <Tooltip
@@ -1698,16 +1850,34 @@ export default function DashboardTab({
               {(() => {
                 const total = callPurposeData.reduce((sum, item) => sum + item.value, 0);
                 return callPurposeData.map((item) => (
-                  <div key={item.name} className="flex items-center justify-between py-1 border-b border-slate-100 last:border-0">
+                  <button
+                    type="button"
+                    key={item.name}
+                    onClick={() => {
+                      const key = item.name.toLowerCase().includes("query") ? "QUERY" : item.name.toLowerCase().includes("reminder") ? "REMINDER" : "SALES";
+                      const items = physicalCallsList.filter(l => {
+                        const p = String(l.purpose || l.callPurpose || "SALES").toUpperCase();
+                        return key === "SALES" ? (p !== "QUERY" && p !== "REMINDER") : p === key;
+                      });
+                      openDashboardInspect(
+                        `Call Purpose — ${item.name}`,
+                        `${items.length} ${item.name.toLowerCase()} in the selected period`,
+                        items,
+                        "interested_calls"
+                      );
+                    }}
+                    className="w-full flex items-center justify-between py-1 px-1.5 rounded hover:bg-slate-100 border-b border-slate-100 last:border-0 cursor-pointer text-left transition-colors"
+                    title={`Click to inspect ${item.name}`}
+                  >
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.fill }} />
                       <span className="text-slate-700 font-medium">{item.name}</span>
                     </div>
                     <div className="flex items-center gap-1">
-                      <span className="text-slate-900 font-bold">{item.value}</span>
-                      <span className="text-slate-400 text-[10px]">({total ? ((item.value / total) * 100).toFixed(0) : 0}%)</span>
+                      <span className="text-slate-900 font-bold tabular-nums">{item.value}</span>
+                      <span className="text-slate-400 text-[10px] tabular-nums">({total ? ((item.value / total) * 100).toFixed(0) : 0}%)</span>
                     </div>
-                  </div>
+                  </button>
                 ));
               })()}
             </div>
@@ -1741,11 +1911,37 @@ export default function DashboardTab({
             </h3>
 
             {/* Compliance KPI Banner */}
-            <div className="flex items-center justify-between bg-slate-50 p-2.5 rounded-md border border-slate-100 mb-3">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setInspectModal({
+                  title: "Scheduled Callbacks — All Follow-up Leads",
+                  subtitle: `All scheduled callbacks in the selected period (${callbackComplianceMetrics.totalScheduled} total)`,
+                  type: "callbacks",
+                  items: callbackComplianceMetrics.allItems,
+                  defaultFilter: "all"
+                });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setInspectModal({
+                    title: "Scheduled Callbacks — All Follow-up Leads",
+                    subtitle: `All scheduled callbacks in the selected period (${callbackComplianceMetrics.totalScheduled} total)`,
+                    type: "callbacks",
+                    items: callbackComplianceMetrics.allItems,
+                    defaultFilter: "all"
+                  });
+                }
+              }}
+              className="flex items-center justify-between bg-slate-50 hover:bg-slate-100/80 p-2.5 rounded-md border border-slate-100 hover:border-slate-300 mb-3 cursor-pointer transition-colors"
+              title="Click to inspect all scheduled callbacks"
+            >
               <div>
                 <p className="text-[10px] uppercase font-bold text-slate-400">On-Time Compliance</p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className={`text-2xl font-bold ${
+                  <span className={`text-2xl font-bold tabular-nums ${
                     callbackComplianceMetrics.complianceRate >= 80 ? "text-emerald-600" :
                     callbackComplianceMetrics.complianceRate >= 50 ? "text-amber-600" : "text-rose-600"
                   }`}>
@@ -1755,11 +1951,26 @@ export default function DashboardTab({
                 </div>
               </div>
               <div className="text-right">
-                <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                  callbackComplianceMetrics.overdue > 0 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
-                }`}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setInspectModal({
+                      title: callbackComplianceMetrics.overdue > 0 ? "Overdue Callbacks — Follow-up Leads" : "Scheduled Callbacks — All Follow-up Leads",
+                      subtitle: callbackComplianceMetrics.overdue > 0
+                        ? `Follow-ups past their scheduled callback date (${callbackComplianceMetrics.overdue} leads)`
+                        : `All scheduled callbacks (${callbackComplianceMetrics.totalScheduled} total)`,
+                      type: "callbacks",
+                      items: callbackComplianceMetrics.allItems,
+                      defaultFilter: callbackComplianceMetrics.overdue > 0 ? "overdue" : "all"
+                    });
+                  }}
+                  className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer hover:opacity-85 transition-opacity ${
+                    callbackComplianceMetrics.overdue > 0 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
+                  }`}
+                >
                   {callbackComplianceMetrics.overdue > 0 ? `${callbackComplianceMetrics.overdue} Overdue` : "All Callbacks Up-to-Date"}
-                </span>
+                </button>
               </div>
             </div>
 
@@ -1767,25 +1978,58 @@ export default function DashboardTab({
             <div className="space-y-1 mb-3">
               <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
                 <span>Completed vs Overdue Progress</span>
-                <span>{callbackComplianceMetrics.completed} / {callbackComplianceMetrics.totalScheduled} Callbacks</span>
+                <button
+                  type="button"
+                  onClick={() => setInspectModal({
+                    title: "Completed Callbacks — Follow-up Leads",
+                    subtitle: `${callbackComplianceMetrics.completed} of ${callbackComplianceMetrics.totalScheduled} scheduled callbacks completed`,
+                    type: "callbacks",
+                    items: callbackComplianceMetrics.allItems,
+                    defaultFilter: "completed"
+                  })}
+                  className="hover:text-indigo-600 hover:underline cursor-pointer tabular-nums"
+                >
+                  {callbackComplianceMetrics.completed} / {callbackComplianceMetrics.totalScheduled} Callbacks
+                </button>
               </div>
               <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden flex">
                 {callbackComplianceMetrics.totalScheduled > 0 ? (
                   <>
                     <div
-                      className="h-full bg-emerald-500 transition-all duration-300"
+                      onClick={() => setInspectModal({
+                        title: "Completed Callbacks — Follow-up Leads",
+                        subtitle: `${callbackComplianceMetrics.completed} completed follow-ups`,
+                        type: "callbacks",
+                        items: callbackComplianceMetrics.allItems,
+                        defaultFilter: "completed"
+                      })}
+                      className="h-full bg-emerald-500 hover:bg-emerald-600 transition-all duration-300 cursor-pointer"
                       style={{ width: `${(callbackComplianceMetrics.completed / callbackComplianceMetrics.totalScheduled) * 100}%` }}
-                      title={`Completed: ${callbackComplianceMetrics.completed}`}
+                      title={`Completed: ${callbackComplianceMetrics.completed} (click to inspect)`}
                     />
                     <div
-                      className="h-full bg-rose-500 transition-all duration-300"
+                      onClick={() => setInspectModal({
+                        title: "Overdue Callbacks — Follow-up Leads",
+                        subtitle: `${callbackComplianceMetrics.overdue} overdue follow-ups`,
+                        type: "callbacks",
+                        items: callbackComplianceMetrics.allItems,
+                        defaultFilter: "overdue"
+                      })}
+                      className="h-full bg-rose-500 hover:bg-rose-600 transition-all duration-300 cursor-pointer"
                       style={{ width: `${(callbackComplianceMetrics.overdue / callbackComplianceMetrics.totalScheduled) * 100}%` }}
-                      title={`Overdue: ${callbackComplianceMetrics.overdue}`}
+                      title={`Overdue: ${callbackComplianceMetrics.overdue} (click to inspect)`}
                     />
                     <div
-                      className="h-full bg-sky-400 transition-all duration-300"
+                      onClick={() => setInspectModal({
+                        title: "Upcoming Callbacks — Follow-up Leads",
+                        subtitle: `${callbackComplianceMetrics.upcoming} upcoming follow-ups`,
+                        type: "callbacks",
+                        items: callbackComplianceMetrics.allItems,
+                        defaultFilter: "upcoming"
+                      })}
+                      className="h-full bg-sky-400 hover:bg-sky-500 transition-all duration-300 cursor-pointer"
                       style={{ width: `${(callbackComplianceMetrics.upcoming / callbackComplianceMetrics.totalScheduled) * 100}%` }}
-                      title={`Scheduled/Upcoming: ${callbackComplianceMetrics.upcoming}`}
+                      title={`Scheduled/Upcoming: ${callbackComplianceMetrics.upcoming} (click to inspect)`}
                     />
                   </>
                 ) : (
@@ -1881,36 +2125,88 @@ export default function DashboardTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-              {attenderStats.map((a, i) => (
+              {attenderStats.map((a, i) => {
+                const openAttCalls = (label, filterFn) => {
+                  const calls = getAttenderPhysicalCalls(a);
+                  const subset = filterFn ? calls.filter(filterFn) : calls;
+                  openDashboardInspect(`${renderVal(a.name)} — ${label}`, `${subset.length} matching records`, subset, "interested_calls");
+                };
+                return (
                 <tr 
                   key={`${a.id || a.name}_${i}`} 
-                  onClick={() => { setSelectedAttenderDetails(a); setAttenderModalSearch(""); }}
-                  className="hover:bg-indigo-50/50 transition-colors cursor-pointer group"
-                  title="Click to view full leads list"
+                  className="hover:bg-slate-50 transition-colors group"
                 >
-                  <td className="px-3.5 py-2.5 font-semibold text-slate-900 group-hover:text-indigo-600 flex items-center gap-1.5">
+                  <td
+                    onClick={() => openAttCalls("All Calls", null)}
+                    className="px-3.5 py-2.5 font-semibold text-slate-900 hover:text-indigo-600 hover:underline cursor-pointer flex items-center gap-1.5"
+                    title="Click to inspect all calls by this attender"
+                  >
                     {renderVal(a.name)}
-                    <span className="text-[10px] text-slate-400 font-normal group-hover:text-indigo-600">🔍 Inspect</span>
+                    <Eye size={11} className="text-slate-300 group-hover:text-indigo-500 transition-colors" />
                   </td>
-                  <td className="px-3.5 py-2.5 font-bold text-slate-900">{a.total}</td>
-                  <td className="px-3.5 py-2.5 text-slate-700">{a.outgoing}</td>
-                  <td className="px-3.5 py-2.5 text-slate-700">{a.incoming}</td>
-                  <td className="px-3.5 py-2.5 text-amber-600 font-semibold">{a.interested}</td>
-                  <td className="px-3.5 py-2.5 text-emerald-600 font-semibold">{a.regDone}</td>
-                  <td className="px-3.5 py-2.5 text-slate-500">{a.pending}</td>
-                  <td className="px-3.5 py-2.5">
+                  <td
+                    onClick={() => openAttCalls("Total Calls", null)}
+                    className="px-3.5 py-2.5 font-bold text-slate-900 tabular-nums cursor-pointer hover:bg-slate-100"
+                    title="Click to inspect total calls"
+                  >
+                    {a.total}
+                  </td>
+                  <td
+                    onClick={() => openAttCalls("Outgoing Calls", l => !(l.callType || l.callDirection || "").toLowerCase().startsWith("in"))}
+                    className="px-3.5 py-2.5 text-slate-700 tabular-nums cursor-pointer hover:bg-indigo-50"
+                    title="Click to inspect outgoing calls"
+                  >
+                    {a.outgoing}
+                  </td>
+                  <td
+                    onClick={() => openAttCalls("Incoming Calls", l => (l.callType || l.callDirection || "").toLowerCase().startsWith("in"))}
+                    className="px-3.5 py-2.5 text-slate-700 tabular-nums cursor-pointer hover:bg-emerald-50"
+                    title="Click to inspect incoming calls"
+                  >
+                    {a.incoming}
+                  </td>
+                  <td
+                    onClick={() => openAttCalls("Interested Calls", l => getCanonicalStatus(l.status) === "Interested")}
+                    className="px-3.5 py-2.5 text-amber-600 font-semibold tabular-nums cursor-pointer hover:bg-amber-50"
+                    title="Click to inspect interested calls"
+                  >
+                    {a.interested}
+                  </td>
+                  <td
+                    onClick={() => {
+                      const regs = getAttenderRegs(a);
+                      openDashboardInspect(`${renderVal(a.name)} — Reg.Done`, `${regs.length} registrations`, regs, "registered_programs");
+                    }}
+                    className="px-3.5 py-2.5 text-emerald-600 font-semibold tabular-nums cursor-pointer hover:bg-emerald-50"
+                    title="Click to inspect registrations"
+                  >
+                    {a.regDone}
+                  </td>
+                  <td
+                    onClick={() => openAttCalls("Pending Calls", l => { const s = getCanonicalStatus(l.status); return !s || s === "Pending"; })}
+                    className="px-3.5 py-2.5 text-slate-500 tabular-nums cursor-pointer hover:bg-slate-100"
+                    title="Click to inspect pending calls"
+                  >
+                    {a.pending}
+                  </td>
+                  <td
+                    onClick={() => openAttCalls("Completed Progress Calls", l => { const s = getCanonicalStatus(l.status); return Boolean(s) && s !== "Pending"; })}
+                    className="px-3.5 py-2.5 cursor-pointer hover:bg-indigo-50/50"
+                    title="Click to inspect non-pending calls"
+                  >
                     <div className="flex items-center gap-2">
                       <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden min-w-[70px]">
                         <div className="h-full bg-indigo-500 rounded-full transition-all duration-300"
                           style={{ width: `${a.total ? Math.round(((a.total - a.pending) / a.total) * 100) : 0}%` }} />
                       </div>
-                      <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                      <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap tabular-nums">
                         {a.total ? Math.round(((a.total - a.pending) / a.total) * 100) : 0}%
                       </span>
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {attenderStats.length === 0 && (
                 <tr><td colSpan={8} className="py-8 text-center text-slate-400 font-medium">No data for this selection.</td></tr>
               )}
@@ -1918,16 +2214,64 @@ export default function DashboardTab({
             {attenderStats.length > 0 && (
               <tfoot className="bg-slate-100/90 border-t-2 border-slate-300 font-bold text-slate-900">
                 <tr>
-                  <td className="px-3.5 py-3 uppercase tracking-wider text-[11px] font-extrabold text-slate-900">
+                  <td
+                    onClick={() => openDashboardInspect("All Attenders — Total Calls", `${physicalCallsList.length} physical calls`, physicalCallsList, "interested_calls")}
+                    className="px-3.5 py-3 uppercase tracking-wider text-[11px] font-extrabold text-slate-900 cursor-pointer hover:underline"
+                  >
                     Total
                   </td>
-                  <td className="px-3.5 py-3 font-extrabold text-slate-900">{attenderTotals.total}</td>
-                  <td className="px-3.5 py-3 text-slate-800">{attenderTotals.outgoing}</td>
-                  <td className="px-3.5 py-3 text-slate-800">{attenderTotals.incoming}</td>
-                  <td className="px-3.5 py-3 text-amber-700 font-bold">{attenderTotals.interested}</td>
-                  <td className="px-3.5 py-3 text-emerald-700 font-extrabold">{attenderTotals.regDone}</td>
-                  <td className="px-3.5 py-3 text-slate-600">{attenderTotals.pending}</td>
-                  <td className="px-3.5 py-3">
+                  <td
+                    onClick={() => openDashboardInspect("All Attenders — Total Calls", `${physicalCallsList.length} physical calls`, physicalCallsList, "interested_calls")}
+                    className="px-3.5 py-3 font-extrabold text-slate-900 tabular-nums cursor-pointer hover:bg-slate-200/70"
+                  >
+                    {attenderTotals.total}
+                  </td>
+                  <td
+                    onClick={() => {
+                      const items = physicalCallsList.filter(l => !(l.callType || l.callDirection || "").toLowerCase().startsWith("in"));
+                      openDashboardInspect("All Attenders — Outgoing Calls", `${items.length} outgoing calls`, items, "interested_calls");
+                    }}
+                    className="px-3.5 py-3 text-slate-800 tabular-nums cursor-pointer hover:bg-indigo-100/70"
+                  >
+                    {attenderTotals.outgoing}
+                  </td>
+                  <td
+                    onClick={() => {
+                      const items = physicalCallsList.filter(l => (l.callType || l.callDirection || "").toLowerCase().startsWith("in"));
+                      openDashboardInspect("All Attenders — Incoming Calls", `${items.length} incoming calls`, items, "interested_calls");
+                    }}
+                    className="px-3.5 py-3 text-slate-800 tabular-nums cursor-pointer hover:bg-emerald-100/70"
+                  >
+                    {attenderTotals.incoming}
+                  </td>
+                  <td
+                    onClick={() => openDashboardInspect("All Attenders — Interested Calls", `${interestedCallsList.length} interested calls`, interestedCallsList, "interested_calls")}
+                    className="px-3.5 py-3 text-amber-700 font-bold tabular-nums cursor-pointer hover:bg-amber-100/70"
+                  >
+                    {attenderTotals.interested}
+                  </td>
+                  <td
+                    onClick={() => openDashboardInspect("All Attenders — Reg.Done", `${programRegistrationsList.length} registrations`, programRegistrationsList, "registered_programs")}
+                    className="px-3.5 py-3 text-emerald-700 font-extrabold tabular-nums cursor-pointer hover:bg-emerald-100/70"
+                  >
+                    {attenderTotals.regDone}
+                  </td>
+                  <td
+                    onClick={() => {
+                      const items = physicalCallsList.filter(l => { const s = getCanonicalStatus(l.status); return !s || s === "Pending"; });
+                      openDashboardInspect("All Attenders — Pending Calls", `${items.length} pending calls`, items, "interested_calls");
+                    }}
+                    className="px-3.5 py-3 text-slate-600 tabular-nums cursor-pointer hover:bg-slate-200/70"
+                  >
+                    {attenderTotals.pending}
+                  </td>
+                  <td
+                    onClick={() => {
+                      const items = physicalCallsList.filter(l => { const s = getCanonicalStatus(l.status); return Boolean(s) && s !== "Pending"; });
+                      openDashboardInspect("All Attenders — Completed Progress Calls", `${items.length} non-pending calls`, items, "interested_calls");
+                    }}
+                    className="px-3.5 py-3 cursor-pointer hover:bg-indigo-100/60"
+                  >
                     <div className="flex items-center gap-2">
                       <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden min-w-[70px]">
                         <div
@@ -1935,7 +2279,7 @@ export default function DashboardTab({
                           style={{ width: `${attenderTotals.total ? Math.round(((attenderTotals.total - attenderTotals.pending) / attenderTotals.total) * 100) : 0}%` }}
                         />
                       </div>
-                      <span className="text-[11px] font-extrabold text-slate-900 whitespace-nowrap">
+                      <span className="text-[11px] font-extrabold text-slate-900 whitespace-nowrap tabular-nums">
                         {attenderTotals.total ? Math.round(((attenderTotals.total - attenderTotals.pending) / attenderTotals.total) * 100) : 0}%
                       </span>
                     </div>
@@ -1965,21 +2309,42 @@ export default function DashboardTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-              {dataEntryStats.map((op, i) => (
+              {dataEntryStats.map((op, i) => {
+                const openOpEntries = (label, filterFn) => {
+                  const entries = getOperatorEntries(op);
+                  const subset = filterFn ? entries.filter(filterFn) : entries;
+                  openDashboardInspect(`${op.name} — ${label}`, `${subset.length} entries logged by ${op.name}`, subset, "interested_calls");
+                };
+                return (
                 <tr 
                   key={`${op.id || op.name}_${i}`} 
-                  onClick={() => { setSelectedOperatorDetails(op); setOperatorModalSearch(""); }}
-                  className="hover:bg-indigo-50/50 transition-colors cursor-pointer group"
-                  title="Click to inspect entries logged by this operator"
+                  className="hover:bg-slate-50 transition-colors group"
                 >
-                  <td className="px-3.5 py-2.5 font-semibold text-slate-900 group-hover:text-indigo-600 flex items-center gap-1.5">
+                  <td
+                    onClick={() => openOpEntries("All Entries", null)}
+                    className="px-3.5 py-2.5 font-semibold text-slate-900 hover:text-indigo-600 hover:underline cursor-pointer flex items-center gap-1.5"
+                    title="Click to inspect all entries logged by this operator"
+                  >
                     {op.name}
-                    <span className="text-[10px] text-slate-400 font-normal group-hover:text-indigo-600">🔍 Inspect</span>
+                    <Eye size={11} className="text-slate-300 group-hover:text-indigo-500 transition-colors" />
                   </td>
-                  <td className="px-3.5 py-2.5 font-bold text-slate-900">{op.totalEntries}</td>
-                  <td className="px-3.5 py-2.5 text-emerald-600 font-semibold">{op.regDone}</td>
+                  <td
+                    onClick={() => openOpEntries("Total Entries Logged", null)}
+                    className="px-3.5 py-2.5 font-bold text-slate-900 tabular-nums cursor-pointer hover:bg-slate-100"
+                    title="Click to inspect total entries"
+                  >
+                    {op.totalEntries}
+                  </td>
+                  <td
+                    onClick={() => openOpEntries("Reg.Done Entries", l => getCanonicalStatus(l.status) === "Reg.Done")}
+                    className="px-3.5 py-2.5 text-emerald-600 font-semibold tabular-nums cursor-pointer hover:bg-emerald-50"
+                    title="Click to inspect Reg.Done entries"
+                  >
+                    {op.regDone}
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
               {dataEntryStats.length === 0 && (
                 <tr>
                   <td colSpan={3} className="py-8 text-center text-slate-400 font-medium">
@@ -1991,11 +2356,33 @@ export default function DashboardTab({
             {dataEntryStats.length > 0 && (
               <tfoot className="bg-slate-100/90 border-t-2 border-slate-300 font-bold text-slate-900">
                 <tr>
-                  <td className="px-3.5 py-3 uppercase tracking-wider text-[11px] font-extrabold text-slate-900">
+                  <td
+                    onClick={() => {
+                      const allOpEntries = physicalCallsList.filter(l => l.dataEntryOperatorId || l.dataEntryOperatorName || l.enteredBy);
+                      openDashboardInspect("All Data Entry Operators — Total Entries", `${allOpEntries.length} entries`, allOpEntries, "interested_calls");
+                    }}
+                    className="px-3.5 py-3 uppercase tracking-wider text-[11px] font-extrabold text-slate-900 cursor-pointer hover:underline"
+                  >
                     Total
                   </td>
-                  <td className="px-3.5 py-3 font-extrabold text-slate-900">{dataEntryTotals.totalEntries}</td>
-                  <td className="px-3.5 py-3 text-emerald-700 font-extrabold">{dataEntryTotals.regDone}</td>
+                  <td
+                    onClick={() => {
+                      const allOpEntries = physicalCallsList.filter(l => l.dataEntryOperatorId || l.dataEntryOperatorName || l.enteredBy);
+                      openDashboardInspect("All Data Entry Operators — Total Entries", `${allOpEntries.length} entries`, allOpEntries, "interested_calls");
+                    }}
+                    className="px-3.5 py-3 font-extrabold text-slate-900 tabular-nums cursor-pointer hover:bg-slate-200/70"
+                  >
+                    {dataEntryTotals.totalEntries}
+                  </td>
+                  <td
+                    onClick={() => {
+                      const allOpRegs = physicalCallsList.filter(l => (l.dataEntryOperatorId || l.dataEntryOperatorName || l.enteredBy) && getCanonicalStatus(l.status) === "Reg.Done");
+                      openDashboardInspect("All Data Entry Operators — Reg.Done Entries", `${allOpRegs.length} Reg.Done entries`, allOpRegs, "interested_calls");
+                    }}
+                    className="px-3.5 py-3 text-emerald-700 font-extrabold tabular-nums cursor-pointer hover:bg-emerald-100/70"
+                  >
+                    {dataEntryTotals.regDone}
+                  </td>
                 </tr>
               </tfoot>
             )}
@@ -2051,7 +2438,17 @@ export default function DashboardTab({
                 const isInc = rawType === "incoming" || rawType === "in" || rawType.includes("incoming") || rawType.includes("inbound");
 
                 return (
-                  <tr key={idx} className={`transition-colors ${getGroupRowClass(c.isGroupMember)}`}>
+                  <tr
+                    key={idx}
+                    onClick={() => openDashboardInspect(
+                      `Registration — ${cName}`,
+                      `${programName} • ${attenderName}`,
+                      [c],
+                      "registered_programs"
+                    )}
+                    className={`transition-colors cursor-pointer hover:bg-indigo-50/50 ${getGroupRowClass(c.isGroupMember)}`}
+                    title="Click to inspect this registration"
+                  >
                     {/* Name & Contact */}
                     <td className="px-3.5 py-2.5">
                       <div className="flex items-center gap-1.5">

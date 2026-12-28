@@ -150,7 +150,8 @@ function FormulaInfoPopover({ title = "Formula Info", formulas = [], iconOnly = 
   );
 }
 
-function MonthlyTable({ headers, rows, totals, formatValue, noScroll = false, onRowClick }) {
+function MonthlyTable({ headers, rows, totals, formatValue, noScroll = false, onRowClick, onCellClick }) {
+  const isInteractive = Boolean(onRowClick || onCellClick);
   return (
     <div className={`overflow-x-auto ${noScroll ? "" : "overflow-y-auto max-h-[550px]"} rounded-xl border border-slate-200 shadow-2xs bg-white`}>
       <table className="w-full text-xs text-left border-collapse">
@@ -205,13 +206,13 @@ function MonthlyTable({ headers, rows, totals, formatValue, noScroll = false, on
           {rows.map((row, idx) => (
             <tr 
               key={idx} 
-              onClick={() => onRowClick && onRowClick(row, false)}
+              onClick={() => !onCellClick && onRowClick && onRowClick(row, false)}
               className={`transition-colors group ${
-                onRowClick 
-                  ? "hover:bg-indigo-50/70 cursor-pointer" 
+                isInteractive 
+                  ? "hover:bg-indigo-50/40 cursor-pointer" 
                   : "hover:bg-slate-50/80"
               }`}
-              title={onRowClick ? "Click row to inspect leads" : undefined}
+              title={isInteractive ? "Click any cell to inspect" : undefined}
             >
               {headers.map((h, i) => {
                 const rawVal = row[h];
@@ -223,10 +224,13 @@ function MonthlyTable({ headers, rows, totals, formatValue, noScroll = false, on
                 return (
                   <td
                     key={i}
-                    className={`px-4 py-2.5 whitespace-nowrap ${
+                    onClick={onCellClick ? (e) => { e.stopPropagation(); onCellClick(row, h, false); } : undefined}
+                    className={`px-4 py-2.5 whitespace-nowrap transition-colors ${
+                      onCellClick ? "hover:bg-indigo-100/70 hover:text-indigo-800 cursor-pointer" : ""
+                    } ${
                       isFirstCol
-                        ? `sticky left-0 bg-white font-semibold text-slate-800 z-10 border-r border-slate-100 shadow-r transition-colors ${
-                            onRowClick ? "group-hover:bg-indigo-50/70" : ""
+                        ? `sticky left-0 bg-white font-semibold text-slate-800 z-10 border-r border-slate-100 shadow-r ${
+                            isInteractive ? "group-hover:bg-indigo-50/40" : ""
                           }`
                         : isRate
                         ? isZero
@@ -245,11 +249,11 @@ function MonthlyTable({ headers, rows, totals, formatValue, noScroll = false, on
           ))}
           {totals && (
             <tr 
-              onClick={() => onRowClick && onRowClick(totals, true)}
+              onClick={() => !onCellClick && onRowClick && onRowClick(totals, true)}
               className={`bg-slate-100/90 border-t-2 border-slate-200 font-bold text-slate-900 sticky bottom-0 z-20 group ${
-                onRowClick ? "hover:bg-indigo-100/80 cursor-pointer" : ""
+                isInteractive ? "hover:bg-indigo-100/60 cursor-pointer" : ""
               }`}
-              title={onRowClick ? "Click total row to inspect all leads" : undefined}
+              title={isInteractive ? "Click any total cell to inspect" : undefined}
             >
               {headers.map((h, i) => {
                 const rawVal = totals[h];
@@ -260,10 +264,13 @@ function MonthlyTable({ headers, rows, totals, formatValue, noScroll = false, on
                 return (
                   <td
                     key={i}
-                    className={`px-4 py-3 whitespace-nowrap ${
+                    onClick={onCellClick ? (e) => { e.stopPropagation(); onCellClick(totals, h, true); } : undefined}
+                    className={`px-4 py-3 whitespace-nowrap transition-colors ${
+                      onCellClick ? "hover:bg-indigo-200/70 hover:text-indigo-900 cursor-pointer" : ""
+                    } ${
                       isFirstCol
-                        ? `sticky left-0 bg-slate-100 font-bold text-slate-900 z-30 border-r border-slate-200 transition-colors ${
-                            onRowClick ? "group-hover:bg-indigo-100/80" : ""
+                        ? `sticky left-0 bg-slate-100 font-bold text-slate-900 z-30 border-r border-slate-200 ${
+                            isInteractive ? "group-hover:bg-indigo-100/60" : ""
                           }`
                         : isRate
                         ? "font-bold text-emerald-800 font-mono text-xs"
@@ -977,6 +984,129 @@ export default function MonthlyReportTab({
     list.push({ metric: "Unique Leads Contacted", value: totalContactsInMonth });
     return list;
   }, [allAttempts, metrics, monthFiltered, programRegistrationsList]);
+
+  const openReportInspect = (title, subtitle, items, category = "all") => {
+    setInspectSearch("");
+    setInspectStageFilter("ALL");
+    setInspectCallTypeFilter("ALL");
+    setInspectAttenderFilter("ALL");
+    setInspectProgramFilter("ALL");
+    setInspectModalData({
+      title,
+      subtitle,
+      category,
+      items: Array.isArray(items) ? items : []
+    });
+  };
+
+  const isIncomingItem = (item) => {
+    const t = String(item?.callType || item?.callDirection || item?.type || "").toLowerCase().trim();
+    return t === "incoming" || t === "in" || t.startsWith("incoming") || t.includes("inbound");
+  };
+
+  const handleSection1Inspect = (row) => {
+    const metric = row?.metric || "";
+    const connected = allAttempts.filter(c => classifyCallStatus(c.status) === "CONNECTED");
+    const notConnected = allAttempts.filter(c => classifyCallStatus(c.status) !== "CONNECTED");
+    const incoming = allAttempts.filter(isIncomingItem);
+    const outgoing = allAttempts.filter(c => !isIncomingItem(c));
+    const incomingRegs = programRegistrationsList.filter(isIncomingItem);
+    const outgoingRegs = programRegistrationsList.filter(r => !isIncomingItem(r));
+    const sales = allAttempts.filter(c => getCallPurposeBucket(c) === "SALES");
+    const query = allAttempts.filter(c => getCallPurposeBucket(c) === "QUERY");
+    const reminder = allAttempts.filter(c => getCallPurposeBucket(c) === "REMINDER");
+
+    switch (metric) {
+      case "Total Calls Attempted":
+        return openReportInspect("Total Calls Attempted", `${allAttempts.length} call attempts`, allAttempts);
+      case "Connected Calls":
+        return openReportInspect("Connected Calls", `${connected.length} connected calls`, connected);
+      case "Not Connected Calls":
+        return openReportInspect("Not Connected Calls", `${notConnected.length} not connected calls`, notConnected);
+      case "Incoming Calls":
+        return openReportInspect("Incoming Calls", `${incoming.length} incoming calls`, incoming);
+      case "Incoming Connected Calls": {
+        const list = incoming.filter(c => classifyCallStatus(c.status) === "CONNECTED");
+        return openReportInspect("Incoming Connected Calls", `${list.length} calls`, list);
+      }
+      case "Incoming Not Connected Calls": {
+        const list = incoming.filter(c => classifyCallStatus(c.status) !== "CONNECTED");
+        return openReportInspect("Incoming Not Connected Calls", `${list.length} calls`, list);
+      }
+      case "Outgoing Calls":
+        return openReportInspect("Outgoing Calls", `${outgoing.length} outgoing calls`, outgoing);
+      case "Outgoing Connected Calls": {
+        const list = outgoing.filter(c => classifyCallStatus(c.status) === "CONNECTED");
+        return openReportInspect("Outgoing Connected Calls", `${list.length} calls`, list);
+      }
+      case "Outgoing Not Connected Calls": {
+        const list = outgoing.filter(c => classifyCallStatus(c.status) !== "CONNECTED");
+        return openReportInspect("Outgoing Not Connected Calls", `${list.length} calls`, list);
+      }
+      case "Sales Calls":
+        return openReportInspect("Sales Calls", `${sales.length} sales calls`, sales);
+      case "Incoming Sales Calls": {
+        const list = sales.filter(isIncomingItem);
+        return openReportInspect("Incoming Sales Calls", `${list.length} calls`, list);
+      }
+      case "Outgoing Sales Calls": {
+        const list = sales.filter(c => !isIncomingItem(c));
+        return openReportInspect("Outgoing Sales Calls", `${list.length} calls`, list);
+      }
+      case "Query Calls":
+        return openReportInspect("Query Calls", `${query.length} query calls`, query);
+      case "Reminder Calls":
+        return openReportInspect("Reminder Calls", `${reminder.length} reminder calls`, reminder);
+      case "Total Program Registrations":
+      case "Sales Conversion Rate (%)":
+        return openReportInspect("Total Program Registrations", `${programRegistrationsList.length} canonical registrations`, programRegistrationsList, "registrations");
+      case "Incoming Conversions (Reg.Done)":
+      case "Incoming Conversion Rate (%)":
+        return openReportInspect("Incoming Conversions (Reg.Done)", `${incomingRegs.length} incoming registrations (${metrics.incomingConversionRate}%)`, incomingRegs, "registrations");
+      case "Outgoing Conversions (Reg.Done)":
+      case "Outgoing Conversion Rate (%)":
+        return openReportInspect("Outgoing Conversions (Reg.Done)", `${outgoingRegs.length} outgoing registrations (${metrics.outgoingConversionRate}%)`, outgoingRegs, "registrations");
+      case "Unique Leads Contacted": {
+        const seen = new Set();
+        const unique = monthFiltered.filter(l => {
+          if (!l?.id || seen.has(l.id)) return false;
+          seen.add(l.id);
+          return true;
+        });
+        return openReportInspect("Unique Leads Contacted", `${unique.length} unique leads`, unique);
+      }
+      default:
+        return openReportInspect(metric || "Report Details", `${allAttempts.length} records`, allAttempts);
+    }
+  };
+
+  const handleBreakdownCellInspect = (sectionLabel, label, row, header, isTotal) => {
+    const baseAttempts = isTotal ? allAttempts : (row._attempts || []);
+    const baseRegs = isTotal ? programRegistrationsList : (row._registrations || []);
+    const scope = isTotal ? "All" : label;
+
+    if (header === "Incoming Calls") {
+      const list = baseAttempts.filter(isIncomingItem);
+      return openReportInspect(`${scope} — Incoming Calls`, `${sectionLabel} • ${list.length} calls`, list);
+    }
+    if (header === "Outgoing Calls") {
+      const list = baseAttempts.filter(c => !isIncomingItem(c));
+      return openReportInspect(`${scope} — Outgoing Calls`, `${sectionLabel} • ${list.length} calls`, list);
+    }
+    if (header === "Total Conversions" || header === "Conversion Rate (%)") {
+      return openReportInspect(`${scope} — Conversions`, `${sectionLabel} • ${baseRegs.length} registrations`, baseRegs, "registrations");
+    }
+    if (header === "Incoming Conversions" || header === "Incoming Conversion Rate (%)") {
+      const list = baseRegs.filter(isIncomingItem);
+      return openReportInspect(`${scope} — Incoming Conversions`, `${sectionLabel} • ${list.length} registrations`, list, "registrations");
+    }
+    if (header === "Outgoing Conversions" || header === "Outgoing Conversion Rate (%)") {
+      const list = baseRegs.filter(r => !isIncomingItem(r));
+      return openReportInspect(`${scope} — Outgoing Conversions`, `${sectionLabel} • ${list.length} registrations`, list, "registrations");
+    }
+    const items = baseAttempts.length > 0 ? baseAttempts : baseRegs;
+    return openReportInspect(`${scope} — ${header === "Total Calls" ? "Total Calls" : "Calls & Leads"}`, `${sectionLabel} • ${items.length} records`, items);
+  };
 
   const attenderPerformance = React.useMemo(() => {
     const map = {};
@@ -2539,39 +2669,114 @@ export default function MonthlyReportTab({
           <div className="space-y-5">
           {/* Summary KPIs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => openReportInspect("Average Daily Calls — All Attempts", `Avg ${metrics.avgCallsPerDay} calls per active day (${allAttempts.length} total)`, allAttempts)}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openReportInspect("Average Daily Calls — All Attempts", `Avg ${metrics.avgCallsPerDay} calls per active day (${allAttempts.length} total)`, allAttempts); } }}
+              className="bg-white hover:bg-slate-50 border border-slate-200 hover:border-indigo-300 rounded-lg p-4 shadow-2xs flex flex-col justify-between cursor-pointer transition-all group"
+              title="Click to inspect all calls"
+            >
               <div>
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Average Daily Calls</p>
-                <p className="text-2xl font-bold text-slate-900 tracking-tight mt-1">{metrics.avgCallsPerDay}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-slate-500 group-hover:text-indigo-700 uppercase tracking-wider">Average Daily Calls</p>
+                  <Eye size={13} className="text-slate-300 group-hover:text-indigo-500 transition-colors shrink-0" />
+                </div>
+                <p className="text-2xl font-bold text-slate-900 tracking-tight mt-1 tabular-nums">{metrics.avgCallsPerDay}</p>
               </div>
               <p className="text-[11px] text-slate-400 font-medium mt-2">Calculated per active day</p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                const peakDateLabel = String(metrics.highestCallDay || "").split(" (")[0];
+                const peakCalls = allAttempts.filter(c => c.timestamp && c.timestamp.toLocaleDateString("en-IN") === peakDateLabel);
+                openReportInspect(`Busiest Day Peak — ${peakDateLabel}`, `${peakCalls.length} calls on busiest day`, peakCalls.length > 0 ? peakCalls : allAttempts);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  const peakDateLabel = String(metrics.highestCallDay || "").split(" (")[0];
+                  const peakCalls = allAttempts.filter(c => c.timestamp && c.timestamp.toLocaleDateString("en-IN") === peakDateLabel);
+                  openReportInspect(`Busiest Day Peak — ${peakDateLabel}`, `${peakCalls.length} calls on busiest day`, peakCalls.length > 0 ? peakCalls : allAttempts);
+                }
+              }}
+              className="bg-white hover:bg-slate-50 border border-slate-200 hover:border-indigo-300 rounded-lg p-4 shadow-2xs flex flex-col justify-between cursor-pointer transition-all group"
+              title="Click to inspect busiest day calls"
+            >
               <div>
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Busiest Day Peak</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-slate-500 group-hover:text-indigo-700 uppercase tracking-wider">Busiest Day Peak</p>
+                  <Eye size={13} className="text-slate-300 group-hover:text-indigo-500 transition-colors shrink-0" />
+                </div>
                 <p className="text-sm font-bold text-slate-900 mt-1 truncate" title={metrics.highestCallDay}>{metrics.highestCallDay}</p>
               </div>
               <p className="text-[11px] text-slate-400 font-medium mt-2">Highest attempt volume</p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                const connected = allAttempts.filter(c => classifyCallStatus(c.status) === "CONNECTED");
+                openReportInspect("Unique Connected Calls", `${connected.length} connected call attempts`, connected);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  const connected = allAttempts.filter(c => classifyCallStatus(c.status) === "CONNECTED");
+                  openReportInspect("Unique Connected Calls", `${connected.length} connected call attempts`, connected);
+                }
+              }}
+              className="bg-white hover:bg-emerald-50/40 border border-slate-200 hover:border-emerald-300 rounded-lg p-4 shadow-2xs flex flex-col justify-between cursor-pointer transition-all group"
+              title="Click to inspect connected calls"
+            >
               <div>
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Unique Connected Calls</p>
-                <p className="text-2xl font-bold text-slate-900 tracking-tight mt-1">{metrics.connectedCalls}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-slate-500 group-hover:text-emerald-700 uppercase tracking-wider">Unique Connected Calls</p>
+                  <Eye size={13} className="text-slate-300 group-hover:text-emerald-500 transition-colors shrink-0" />
+                </div>
+                <p className="text-2xl font-bold text-slate-900 tracking-tight mt-1 tabular-nums">{metrics.connectedCalls}</p>
               </div>
               <p className="text-[11px] text-emerald-600 font-medium mt-2">Successful responses</p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setInspectSearch("");
+                setInspectModalData({
+                  title: "Total Program Registrations Audit",
+                  subtitle: `Detailed view of all ${programRegistrationsList.length} canonical program registrations`,
+                  items: programRegistrationsList
+                });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setInspectSearch("");
+                  setInspectModalData({
+                    title: "Total Program Registrations Audit",
+                    subtitle: `Detailed view of all ${programRegistrationsList.length} canonical program registrations`,
+                    items: programRegistrationsList
+                  });
+                }
+              }}
+              className="bg-white hover:bg-blue-50/40 border border-slate-200 hover:border-blue-300 rounded-lg p-4 shadow-2xs flex flex-col justify-between cursor-pointer transition-all group"
+              title="Click to inspect registrations"
+            >
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Registrations</p>
-                  <p className="text-2xl font-bold text-blue-600 tracking-tight mt-1">{programRegistrationsList.length}</p>
+                  <p className="text-[11px] font-semibold text-slate-500 group-hover:text-blue-700 uppercase tracking-wider">Total Registrations</p>
+                  <p className="text-2xl font-bold text-blue-600 tracking-tight mt-1 tabular-nums">{programRegistrationsList.length}</p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setInspectSearch("");
                     setInspectModalData({
                       title: "Total Program Registrations Audit",
@@ -2595,49 +2800,114 @@ export default function MonthlyReportTab({
             <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Call Purpose Distribution</p>
-                <span className="text-[11px] font-semibold text-slate-400">Total: {metrics.totalCalls}</span>
+                <button
+                  type="button"
+                  onClick={() => openReportInspect("All Call Attempts", `${allAttempts.length} total calls`, allAttempts)}
+                  className="text-[11px] font-semibold text-slate-400 hover:text-indigo-600 hover:underline cursor-pointer tabular-nums"
+                >
+                  Total: {metrics.totalCalls}
+                </button>
               </div>
               <div className="grid grid-cols-3 gap-3">
-                <div className="bg-indigo-50/70 border border-indigo-100 rounded-md px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const list = allAttempts.filter(c => getCallPurposeBucket(c) === "SALES");
+                    openReportInspect("Sales Calls", `${list.length} sales calls`, list);
+                  }}
+                  className="text-left bg-indigo-50/70 hover:bg-indigo-100/80 border border-indigo-100 hover:border-indigo-300 rounded-md px-3 py-2 cursor-pointer transition-colors"
+                >
                   <p className="text-[10px] font-bold text-indigo-600 uppercase">Sales</p>
-                  <p className="text-lg font-bold text-slate-900 mt-0.5">{metrics.salesCalls}</p>
-                  <p className="text-[10px] text-slate-500 font-medium">
+                  <p className="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">{metrics.salesCalls}</p>
+                  <p className="text-[10px] text-slate-500 font-medium tabular-nums">
                     {metrics.totalCalls > 0 ? `${((metrics.salesCalls / metrics.totalCalls) * 100).toFixed(1)}%` : "0.0%"}
                   </p>
-                </div>
-                <div className="bg-amber-50/70 border border-amber-100 rounded-md px-3 py-2">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const list = allAttempts.filter(c => getCallPurposeBucket(c) === "QUERY");
+                    openReportInspect("Query Calls", `${list.length} query calls`, list);
+                  }}
+                  className="text-left bg-amber-50/70 hover:bg-amber-100/80 border border-amber-100 hover:border-amber-300 rounded-md px-3 py-2 cursor-pointer transition-colors"
+                >
                   <p className="text-[10px] font-bold text-amber-600 uppercase">Query</p>
-                  <p className="text-lg font-bold text-slate-900 mt-0.5">{metrics.queryCalls}</p>
-                  <p className="text-[10px] text-slate-500 font-medium">
+                  <p className="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">{metrics.queryCalls}</p>
+                  <p className="text-[10px] text-slate-500 font-medium tabular-nums">
                     {metrics.totalCalls > 0 ? `${((metrics.queryCalls / metrics.totalCalls) * 100).toFixed(1)}%` : "0.0%"}
                   </p>
-                </div>
-                <div className="bg-emerald-50/70 border border-emerald-100 rounded-md px-3 py-2">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const list = allAttempts.filter(c => getCallPurposeBucket(c) === "REMINDER");
+                    openReportInspect("Reminder Calls", `${list.length} reminder calls`, list);
+                  }}
+                  className="text-left bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-100 hover:border-emerald-300 rounded-md px-3 py-2 cursor-pointer transition-colors"
+                >
                   <p className="text-[10px] font-bold text-emerald-600 uppercase">Reminders</p>
-                  <p className="text-lg font-bold text-slate-900 mt-0.5">{metrics.reminderCalls}</p>
-                  <p className="text-[10px] text-slate-500 font-medium">
+                  <p className="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">{metrics.reminderCalls}</p>
+                  <p className="text-[10px] text-slate-500 font-medium tabular-nums">
                     {metrics.totalCalls > 0 ? `${((metrics.reminderCalls / metrics.totalCalls) * 100).toFixed(1)}%` : "0.0%"}
                   </p>
-                </div>
+                </button>
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                const list = programRegistrationsList.filter(isIncomingItem);
+                openReportInspect("Incoming Conversions (Reg.Done)", `${metrics.incomingConversions} / ${metrics.incomingSalesCalls} incoming sales calls (${metrics.incomingConversionRate}%)`, list, "registrations");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  const list = programRegistrationsList.filter(isIncomingItem);
+                  openReportInspect("Incoming Conversions (Reg.Done)", `${metrics.incomingConversions} / ${metrics.incomingSalesCalls} incoming sales calls (${metrics.incomingConversionRate}%)`, list, "registrations");
+                }
+              }}
+              className="bg-white hover:bg-emerald-50/40 border border-slate-200 hover:border-emerald-300 rounded-lg p-4 shadow-2xs flex flex-col justify-between cursor-pointer transition-all group"
+              title="Click to inspect incoming conversions"
+            >
               <div>
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Incoming Conversion Rate</p>
-                <p className="text-2xl font-bold text-emerald-600 tracking-tight mt-1">{metrics.incomingConversionRate}%</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-slate-500 group-hover:text-emerald-700 uppercase tracking-wider">Incoming Conversion Rate</p>
+                  <Eye size={13} className="text-slate-300 group-hover:text-emerald-500 transition-colors shrink-0" />
+                </div>
+                <p className="text-2xl font-bold text-emerald-600 tracking-tight mt-1 tabular-nums">{metrics.incomingConversionRate}%</p>
               </div>
-              <p className="text-[11px] text-slate-500 font-medium mt-2">
+              <p className="text-[11px] text-slate-500 font-medium mt-2 tabular-nums">
                 {metrics.incomingConversions} / {metrics.incomingSalesCalls} incoming sales calls
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                const list = programRegistrationsList.filter(r => !isIncomingItem(r));
+                openReportInspect("Outgoing Conversions (Reg.Done)", `${metrics.outgoingConversions} / ${metrics.outgoingSalesCalls} outgoing sales calls (${metrics.outgoingConversionRate}%)`, list, "registrations");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  const list = programRegistrationsList.filter(r => !isIncomingItem(r));
+                  openReportInspect("Outgoing Conversions (Reg.Done)", `${metrics.outgoingConversions} / ${metrics.outgoingSalesCalls} outgoing sales calls (${metrics.outgoingConversionRate}%)`, list, "registrations");
+                }
+              }}
+              className="bg-white hover:bg-indigo-50/40 border border-slate-200 hover:border-indigo-300 rounded-lg p-4 shadow-2xs flex flex-col justify-between cursor-pointer transition-all group"
+              title="Click to inspect outgoing conversions"
+            >
               <div>
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Outgoing Conversion Rate</p>
-                <p className="text-2xl font-bold text-indigo-600 tracking-tight mt-1">{metrics.outgoingConversionRate}%</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-slate-500 group-hover:text-indigo-700 uppercase tracking-wider">Outgoing Conversion Rate</p>
+                  <Eye size={13} className="text-slate-300 group-hover:text-indigo-500 transition-colors shrink-0" />
+                </div>
+                <p className="text-2xl font-bold text-indigo-600 tracking-tight mt-1 tabular-nums">{metrics.outgoingConversionRate}%</p>
               </div>
-              <p className="text-[11px] text-slate-500 font-medium mt-2">
+              <p className="text-[11px] text-slate-500 font-medium mt-2 tabular-nums">
                 {metrics.outgoingConversions} / {metrics.outgoingSalesCalls} outgoing sales calls
               </p>
             </div>
@@ -2666,6 +2936,7 @@ export default function MonthlyReportTab({
               headers={["metric", "value"]}
               rows={section1}
               noScroll={true}
+              onRowClick={(row) => handleSection1Inspect(row)}
             />
           </MonthlySection>
 
@@ -2755,26 +3026,15 @@ export default function MonthlyReportTab({
                 headers={["Called For", sourceDimension === "leadOrigin" ? "Lead Origin" : "Source", "Total Calls", "Incoming Calls", "Outgoing Calls", "Total Conversions", "Incoming Conversions", "Outgoing Conversions", "Incoming Conversion Rate (%)", "Outgoing Conversion Rate (%)"]}
                 rows={calledForVsSourceBreakdown}
                 totals={calledForVsSourceBreakdownTotals}
-                onRowClick={(row, isTotal) => {
-                  if (isTotal) {
-                    setInspectModalData({
-                      title: `All Section 2 Calls (${allAttempts.length})`,
-                      subtitle: `Total Calls: ${calledForVsSourceBreakdownTotals["Total Calls"]} | Total Conversions: ${calledForVsSourceBreakdownTotals["Total Conversions"]}`,
-                      category: "all",
-                      items: allAttempts
-                    });
-                    return;
-                  }
-                  const items = (row._attempts && row._attempts.length > 0)
-                    ? row._attempts
-                    : (row._registrations || []);
-                  setInspectModalData({
-                    title: `Calls & Leads for "${row["Called For"]}" via "${row["Source"]}" (${items.length})`,
-                    subtitle: `Total Calls: ${row["Total Calls"]} | Conversions: ${row["Total Conversions"]}`,
-                    category: "all",
-                    items: items
-                  });
-                }}
+                onCellClick={(row, header, isTotal) =>
+                  handleBreakdownCellInspect(
+                    "Section 2: Called For vs Source",
+                    `${row["Called For"]} via ${row["Source"]}`,
+                    row,
+                    header,
+                    isTotal
+                  )
+                }
               />
             ) : (
               <div className="space-y-4">
@@ -3343,27 +3603,15 @@ export default function MonthlyReportTab({
                     ]}
                     rows={sourceWiseBreakdown}
                     totals={sourceWiseBreakdownTotals}
-                    onRowClick={(row, isTotal) => {
-                      if (isTotal) {
-                        setInspectModalData({
-                          title: `All Source-wise Calls (${allAttempts.length})`,
-                          subtitle: `Total Calls: ${sourceWiseBreakdownTotals["Total Calls"]} | Total Conversions: ${sourceWiseBreakdownTotals["Total Conversions"]}`,
-                          category: "all",
-                          items: allAttempts
-                        });
-                        return;
-                      }
-                      const items = (row._attempts && row._attempts.length > 0)
-                        ? row._attempts
-                        : (row._registrations || []);
-                      const sName = row.Source || row["Lead Origin"];
-                      setInspectModalData({
-                        title: `Calls & Leads for Source "${sName}" (${items.length})`,
-                        subtitle: `Total Calls: ${row["Total Calls"]} (Incoming: ${row["Incoming Calls"]}, Outgoing: ${row["Outgoing Calls"]}) | Conversions: ${row["Total Conversions"]}`,
-                        category: "all",
-                        items: items
-                      });
-                    }}
+                    onCellClick={(row, header, isTotal) =>
+                      handleBreakdownCellInspect(
+                        "Section 3: Source-wise Breakdown",
+                        row.Source || row["Lead Origin"] || "Source",
+                        row,
+                        header,
+                        isTotal
+                      )
+                    }
                   />
                 </div>
               )}
@@ -3678,28 +3926,15 @@ export default function MonthlyReportTab({
                     ]}
                     rows={currentSourceVsOriginBreakdown}
                     totals={currentSourceVsOriginBreakdownTotals}
-                    onRowClick={(row, isTotal) => {
-                      if (isTotal) {
-                        setInspectModalData({
-                          title: `All Section 4 Calls (${allAttempts.length})`,
-                          subtitle: `Total Calls: ${currentSourceVsOriginBreakdownTotals["Total Calls"]} | Total Conversions: ${currentSourceVsOriginBreakdownTotals["Total Conversions"]}`,
-                          category: "all",
-                          items: allAttempts
-                        });
-                        return;
-                      }
-                      const items = (row._attempts && row._attempts.length > 0)
-                        ? row._attempts
-                        : (row._registrations || []);
-                      const cSrc = row._currentSource || row["Current Source"];
-                      const lOrig = row._leadOrigin || row["Lead Origin"];
-                      setInspectModalData({
-                        title: `Calls & Leads for Current Source "${cSrc}" (Origin: "${lOrig}") (${items.length})`,
-                        subtitle: `Total Calls: ${row["Total Calls"]} (Incoming: ${row["Incoming Calls"]}, Outgoing: ${row["Outgoing Calls"]}) | Conversions: ${row["Total Conversions"]}`,
-                        category: "all",
-                        items: items
-                      });
-                    }}
+                    onCellClick={(row, header, isTotal) =>
+                      handleBreakdownCellInspect(
+                        "Section 4: Source vs Origin",
+                        `${row._currentSource || row["Current Source"]} → ${row._leadOrigin || row["Lead Origin"]}`,
+                        row,
+                        header,
+                        isTotal
+                      )
+                    }
                   />
                 </div>
               )}
@@ -3738,19 +3973,43 @@ export default function MonthlyReportTab({
                     const convRate = parseFloat(row["Conversion Rate (%)"]);
                     const isTop3 = rank <= 3;
                     const rankIcons = ["🥇", "🥈", "🥉"];
+                    const attName = row["Attender Name"];
+                    const normAttName = String(attName || "").toLowerCase().trim();
+                    const attObj = (attenders || []).find(a => (a.name || "").toLowerCase().trim() === normAttName);
+                    const attId = attObj?.id;
+                    const matchesAtt = (item) => {
+                      const rawN = String(item?.leadOwnerName || item?.attenderName || item?.attender || item?.assignedTo || "").toLowerCase().trim();
+                      if (rawN && rawN === normAttName) return true;
+                      if (attId && (String(item?.leadOwnerId || "") === String(attId) || String(item?.attenderId || "") === String(attId))) return true;
+                      return false;
+                    };
+                    const attAttempts = allAttempts.filter(c => {
+                      const rawN = String(c?.attenderName || "").toLowerCase().trim();
+                      if (rawN && rawN === normAttName) return true;
+                      if (attId && String(c?.attenderId || "") === String(attId)) return true;
+                      return false;
+                    });
+                    const attRegs = programRegistrationsList.filter(matchesAtt);
+                    const attAssists = programRegistrationsList.filter(reg => {
+                      if (!reg.isSharedConversion) return false;
+                      const convN = String(reg.convertingAttenderName || reg.convertedBy || "").toLowerCase().trim();
+                      return (convN && convN === normAttName) || (attId && String(reg.convertingAttenderId || "") === String(attId));
+                    });
                     
                     return (
                       <div 
-                        key={`${row["Attender Name"]}-${index}`} 
-                        className={`grid grid-cols-1 md:grid-cols-12 items-center gap-4 px-6 py-4 rounded-3xl border transition-all ${
+                        key={`${attName}-${index}`} 
+                        onClick={() => openReportInspect(`${attName} — All Calls`, `${attAttempts.length} total call attempts`, attAttempts)}
+                        className={`grid grid-cols-1 md:grid-cols-12 items-center gap-4 px-6 py-4 rounded-3xl border transition-all cursor-pointer ${
                           rank === 1 
-                            ? "bg-amber-50/40 border-amber-100 shadow-sm" 
+                            ? "bg-amber-50/40 border-amber-100 hover:border-amber-300 shadow-sm" 
                             : rank === 2
-                            ? "bg-slate-50/40 border-slate-100 shadow-sm"
+                            ? "bg-slate-50/40 border-slate-100 hover:border-slate-300 shadow-sm"
                             : rank === 3
-                            ? "bg-orange-50/40 border-orange-100 shadow-sm"
-                            : "bg-white border-gray-100 hover:border-gray-200"
+                            ? "bg-orange-50/40 border-orange-100 hover:border-orange-300 shadow-sm"
+                            : "bg-white border-gray-100 hover:border-indigo-200"
                         }`}
+                        title="Click any metric to inspect exact records"
                       >
                         {/* Rank */}
                         <div className="col-span-1 flex items-center font-bold text-sm text-slate-600">
@@ -3764,12 +4023,20 @@ export default function MonthlyReportTab({
                         </div>
 
                         {/* Name */}
-                        <div className="col-span-2 font-black text-slate-800 text-base truncate" title={row["Attender Name"]}>
-                          {row["Attender Name"]}
+                        <div className="col-span-2 font-black text-slate-800 hover:text-indigo-600 text-base truncate flex items-center gap-1.5" title={attName}>
+                          <span className="truncate">{attName}</span>
                         </div>
 
                         {/* Progress Bar & Conv Rate */}
-                        <div className="col-span-3 flex items-center gap-2.5 pr-3 border-r border-slate-200/80">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openReportInspect(`${attName} — Conversions`, `${attRegs.length} conversions (${row["Conversion Rate (%)"]})`, attRegs, "registrations");
+                          }}
+                          className="col-span-3 flex items-center gap-2.5 pr-3 border-r border-slate-200/80 cursor-pointer hover:opacity-80"
+                          title="Click to inspect conversions"
+                        >
                           <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
                             <div 
                               className={`h-full rounded-full transition-all duration-500 ${
@@ -3782,43 +4049,113 @@ export default function MonthlyReportTab({
                               style={{ width: `${Math.min(convRate || 0, 100)}%` }}
                             />
                           </div>
-                          <span className="text-xs font-black text-slate-700 whitespace-nowrap bg-slate-100 px-2 py-0.5 rounded-md shrink-0">
+                          <span className="text-xs font-black text-slate-700 whitespace-nowrap bg-slate-100 px-2 py-0.5 rounded-md shrink-0 tabular-nums">
                             {row["Conversion Rate (%)"]}
                           </span>
-                        </div>
+                        </button>
 
                         {/* Metrics details */}
                         <div className="col-span-6 flex justify-between md:justify-end items-center gap-3 sm:gap-5 text-xs font-semibold text-slate-500 pl-2">
                           <div className="text-right min-w-[110px] shrink-0">
                             <span className="block text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Conversions</span>
                             <div className="flex items-center justify-end gap-1.5">
-                              <span className="text-sm font-black text-emerald-600 leading-none">{row["Reg.Done (Conversions)"]}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openReportInspect(`${attName} — Reg.Done (Conversions)`, `${attRegs.length} registrations`, attRegs, "registrations");
+                                }}
+                                className="text-sm font-black text-emerald-600 hover:underline leading-none cursor-pointer tabular-nums"
+                              >
+                                {row["Reg.Done (Conversions)"]}
+                              </button>
                               {row["Team Assists"] > 0 && (
-                                <span className="inline-flex items-center text-[9px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1 py-0.5 rounded whitespace-nowrap" title={`${row["Team Assists"]} team assist${row["Team Assists"] > 1 ? 's' : ''} (conversions on other owners' leads)`}>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openReportInspect(`${attName} — Team Assists`, `${attAssists.length} assisted conversions`, attAssists, "registrations");
+                                  }}
+                                  className="inline-flex items-center text-[9px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-1 py-0.5 rounded whitespace-nowrap cursor-pointer"
+                                  title={`${row["Team Assists"]} team assist${row["Team Assists"] > 1 ? 's' : ''} (click to inspect)`}
+                                >
                                   +{row["Team Assists"]} assist
-                                </span>
+                                </button>
                               )}
                             </div>
                             <span className="block text-[9px] font-semibold text-emerald-600/80 mt-0.5 whitespace-nowrap">
-                              ({row["Incoming Conversions"]} In / {row["Outgoing Conversions"]} Out)
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const list = attRegs.filter(isIncomingItem);
+                                  openReportInspect(`${attName} — Incoming Conversions`, `${list.length} incoming registrations`, list, "registrations");
+                                }}
+                                className="hover:underline cursor-pointer"
+                              >
+                                ({row["Incoming Conversions"]} In
+                              </button>
+                              {" / "}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const list = attRegs.filter(r => !isIncomingItem(r));
+                                  openReportInspect(`${attName} — Outgoing Conversions`, `${list.length} outgoing registrations`, list, "registrations");
+                                }}
+                                className="hover:underline cursor-pointer"
+                              >
+                                {row["Outgoing Conversions"]} Out)
+                              </button>
                             </span>
                           </div>
-                          <div className="text-right min-w-[45px] shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const list = attAttempts.filter(isIncomingItem);
+                              openReportInspect(`${attName} — Incoming Calls`, `${list.length} incoming calls`, list);
+                            }}
+                            className="text-right min-w-[45px] shrink-0 hover:bg-slate-100 rounded px-1 py-0.5 cursor-pointer"
+                          >
                             <span className="block text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Incoming</span>
-                            <span className="text-xs font-bold text-slate-700">{row["Incoming"]}</span>
-                          </div>
-                          <div className="text-right min-w-[45px] shrink-0">
+                            <span className="text-xs font-bold text-slate-700 tabular-nums">{row["Incoming"]}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const list = attAttempts.filter(c => !isIncomingItem(c));
+                              openReportInspect(`${attName} — Outgoing Calls`, `${list.length} outgoing calls`, list);
+                            }}
+                            className="text-right min-w-[45px] shrink-0 hover:bg-slate-100 rounded px-1 py-0.5 cursor-pointer"
+                          >
                             <span className="block text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Outgoing</span>
-                            <span className="text-xs font-bold text-slate-700">{row["Outgoing"]}</span>
-                          </div>
-                          <div className="text-right min-w-[50px] shrink-0">
+                            <span className="text-xs font-bold text-slate-700 tabular-nums">{row["Outgoing"]}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const list = attAttempts.filter(c => classifyCallStatus(c.status) === "CONNECTED");
+                              openReportInspect(`${attName} — Connected Calls`, `${list.length} connected calls`, list);
+                            }}
+                            className="text-right min-w-[50px] shrink-0 hover:bg-slate-100 rounded px-1 py-0.5 cursor-pointer"
+                          >
                             <span className="block text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Connected</span>
-                            <span className="text-xs font-bold text-slate-700">{row["Connected"]}</span>
-                          </div>
-                          <div className="text-right min-w-[40px] shrink-0 font-medium">
+                            <span className="text-xs font-bold text-slate-700 tabular-nums">{row["Connected"]}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openReportInspect(`${attName} — Total Calls`, `${attAttempts.length} total calls`, attAttempts);
+                            }}
+                            className="text-right min-w-[40px] shrink-0 font-medium hover:bg-slate-100 rounded px-1 py-0.5 cursor-pointer"
+                          >
                             <span className="block text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Total</span>
-                            <span className="text-xs font-extrabold text-slate-800">{row["Total Calls"]}</span>
-                          </div>
+                            <span className="text-xs font-extrabold text-slate-800 tabular-nums">{row["Total Calls"]}</span>
+                          </button>
                         </div>
                       </div>
                     );
