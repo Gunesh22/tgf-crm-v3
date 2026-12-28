@@ -372,7 +372,7 @@ export const ENGLISH_VOCAB_ENTRIES = [
   { english: 'remove', devanagari: ['रिमूव'] },
   { english: 'removed', devanagari: ['रिमूव्ड'] },
   { english: 'adding', devanagari: ['एडिंग', 'ऐडिंग'] },
-  { english: 'invitation', devanagari: ['इनविटेशन'] },
+  { english: 'invitation', devanagari: ['इनविटेशन', 'इन्विटेशन'] },
   { english: 'invite', devanagari: ['इनवाइट'] },
   { english: 'drop', devanagari: ['ड्रॉप'] },
   { english: 'dropped', devanagari: ['ड्रॉप्ड'] },
@@ -960,7 +960,124 @@ export const ENGLISH_VOCAB_ENTRIES = [
   { english: 'thanks', devanagari: ['थैंक्स'] },
   { english: 'welcome', devanagari: ['वेलकम'] },
   { english: 'hello', devanagari: ['हेलो', 'हैलो'] },
+  { english: 'membership', devanagari: ['मेंबरशिप'] },
+  { english: 'certificate', devanagari: ['सर्टिफिकेट'] },
+  { english: 'opportunity', devanagari: ['अपॉर्चुनिटी', 'ऑपर्चुनिटी'] },
+  { english: 'motivation', devanagari: ['मोटिवेशन'] },
+  { english: 'concentration', devanagari: ['कंसंट्रेशन', 'कॉन्संट्रेशन'] },
+  { english: 'discipline', devanagari: ['डिसिप्लिन'] },
+  { english: 'relaxation', devanagari: ['रिलैक्सेशन'] },
+  { english: 'cancelled', devanagari: ['कैंसिल्ड', 'केंसिल्ड'] },
+  { english: 'switched off', devanagari: ['स्विच्डऑफ'] },
+  { english: 'follow-up', devanagari: ['फॉलो-अप'] },
 ];
+
+export const ORGANISATION_VOCABULARY = {
+  तेजसेवक: 'TejSevak',
+  तेजस्थान: 'Tejsthan',
+  हैप्पीथॉट्स: 'Happy Thoughts',
+  हैप्पीथॉट: 'Happy Thoughts',
+  टीजीएफ: 'TGF',
+  सिरश्री: 'Sirshree',
+  मननआश्रम: 'Manan Ashram',
+  एमएनएनआश्रम: 'MNN Ashram',
+  तेजज्ञान: 'Tejgyan',
+  तेजज्ञानफाउंडेशन: 'Tejgyan Foundation',
+};
+
+export const PROGRAM_VOCABULARY = {
+  // Main programs
+  महाअस्मानी: 'Maha Asmani',
+  महाआस्मानी: 'Maha Asmani',
+  महाआसमानी: 'Maha Asmani',
+  महासमानी: 'Maha Asmani',
+  महाअस्मानीशिविर: 'Maha Asmani Shivir',
+  महाआस्मानीशिविर: 'Maha Asmani Shivir',
+  महाआसमानीशिविर: 'Maha Asmani Shivir',
+  पितृपक्षएमए: 'Pitrupaksh-MA',
+  पितृपक्ष: 'Pitrupaksh',
+  खोजी: 'Khoji',
+  हेल्थशिविर: 'Health Shivir',
+  पंद्रहदिनचैलेंज: '15 Days Challenge',
+  मिनीअस्मानी: 'Mini Asmani',
+  मिनीमहाअस्मानी: 'Mini Mahaasmani',
+  एमए: 'MA',
+  एमएशिविर: 'MA Shivir',
+  ऑनलाइनएमए: 'Online MA',
+  ऑफलाइनएमए: 'Offline MA',
+  ऑनएमए: 'On MA',
+  ऑफएमए: 'Off MA',
+
+  // SHSH
+  एसएचएसएच: 'SHSH',
+  एसएचएसएचशिविर: 'SHSH Shivir',
+  स्पिरिचुअलहेल्थकैंप: 'Spiritual Health Camp',
+  स्पिरिचुअलएचसी: 'Spiritual HC',
+
+  // Other camps
+  स्वास्थ्यशिविर: 'Swasthya Shivir',
+  स्वास्थशिविर: 'Swasthya Shivir',
+  निवासीशिविर: 'Niwasi Shivir',
+  निवासशिविर: 'Niwasi Shivir',
+  आश्रमविजिट: 'Ashram Visit',
+  आश्रमभेंट: 'Ashram Visit',
+  अश्रमविजिट: 'Ashram Visit',
+  किड्सशिविर: 'Kids Shivir',
+  मिनीशिविर: 'Mini Shivir',
+
+  // Meditation programs
+  ध्यान: 'Dhyan',
+  ध्यानचैलेंज: 'Dhyan Challenge',
+  ध्यानमैराथन: 'Dhyan Marathon',
+  अखंडध्यान: 'Akhand Dhyan',
+  ग्यारहदिनध्यानचैलेंज: '11 Days Dhyan Challenge',
+  पंद्रहदिनध्यानचैलेंज: '15 Days Dhyan Challenge',
+
+  // Courses and workshops
+  योगा: 'Yoga',
+  प्राणायाम: 'Pranayam',
+  मैजिकमाइंडसेट: 'Magic Mindset',
+  बेसिकसीबीटी: 'Basic CBT',
+  एडवांससीबीटी: 'Advanced CBT',
+  सीबीटी: 'CBT',
+  बेसिकब्रीदिंग: 'Basic Breathing',
+  एडवांसब्रीदिंग: 'Advance Breathing',
+  डिप्रेशनप्रोग्राम: 'Depression Program',
+  डिप्रेशनएक्सपेरिमेंट: 'Depression Experiment',
+  स्ट्रेसटूब्लेस: 'Stress to Bless',
+  ब्रीदिंगमेडिटेशन: 'Breathing Meditation',
+  हेयरप्रोग्राम: 'Hair Program',
+  स्पाइन: 'Spine',
+  स्पाइनएडवांस: 'Spine Advance',
+  डाइजेस्टिव: 'Digestive',
+  डाइजेस्टिवएडवांस: 'Digestive Advance',
+
+  // Other activities
+  बुक्स: 'Books',
+  बुक्सकॉल: 'Books Calls',
+  स्टडीसेशन: 'Study Session',
+  शेयरिंगएक्सपीरियंस: 'Sharing Experience',
+  इन्विटेशनकॉल: 'Invitation Call',
+  पेंडिंगरिक्वेस्ट: 'Pending Requests',
+  बोनस: 'Bonus',
+  श्रावण: 'Shravan',
+  स्पेशलएमए: 'Special MA',
+  मिनीएमए: 'Mini MA',
+  स्पिरिचुअलएच: 'Spiritual H',
+};
+
+export const PROGRAM_ALIASES = {
+  एसएचएसएच: 'SHSH',
+  एमए: 'MA',
+  सीबीटी: 'CBT',
+  बीबीआरएस: 'BBRS',
+  बीयूपी: 'BUP',
+  एमटीएस: 'MTS',
+  एसएस: 'SS',
+  एसएलएस: 'SLS',
+  डीटूई: 'D2E',
+  डी2ई: 'D2E',
+};
 
 const EXACT_DEVANAGARI_TO_ENGLISH = new Map();
 for (const entry of ENGLISH_VOCAB_ENTRIES) {
@@ -971,73 +1088,28 @@ for (const entry of ENGLISH_VOCAB_ENTRIES) {
   }
 }
 
-const ORDINARY_HINDI_WORDS = new Set([
-  'करना', 'करनी', 'करने', 'करेंगे', 'करेगा', 'करेगी', 'करवाया', 'चाहेंगे', 'चाहिए',
-  'चाहते', 'बताया', 'बताना', 'बताएंगे', 'भेजा', 'भेजना', 'भेजेंगे', 'उठाया', 'उठाना',
-  'समझा', 'पूछा', 'बोलेंगे', 'रहेंगे', 'जाएंगे', 'देखेंगे', 'मिलेंगे', 'लगता', 'पड़ेगा',
-  'सकते', 'होगा', 'होगी', 'होंगे', 'हमने', 'उन्होंने', 'इन्होंने', 'आपको', 'उनको', 'हमारा',
-  'तुम्हारा', 'सुबह', 'दोपहर', 'शाम', 'परसों', 'पहले', 'अभी', 'बहुत', 'थोड़ा', 'ज्यादा',
-  'अच्छा', 'ठीक', 'लेकिन', 'क्योंकि', 'इसलिए', 'मतलब', 'दुबारा', 'दोबारा', 'वापस', 'शिविर', 'ध्यान',
-]);
-
-function normalizeDevanagariPhonetic(s) {
-  return s
-    .replace(/़/g, '')
-    .replace(/ी/g, 'ि')
-    .replace(/ू/g, 'ु')
-    .replace(/ै/g, 'े')
-    .replace(/ौ/g, 'ो')
-    .replace(/ॉ/g, 'ो')
-    .replace(/श|ष/g, 'स')
-    .replace(/व/g, 'ब')
-    .replace(/ँ/g, 'ं');
-}
-
-function levenshtein(a, b) {
-  const m = a.length;
-  const n = b.length;
-  const dp = Array.from({ length: n + 1 }, (_, j) => j);
-  for (let i = 1; i <= m; i += 1) {
-    let prev = dp[0];
-    dp[0] = i;
-    for (let j = 1; j <= n; j += 1) {
-      const temp = dp[j];
-      if (a[i - 1] === b[j - 1]) {
-        dp[j] = prev;
-      } else {
-        dp[j] = 1 + Math.min(prev, dp[j], dp[j - 1]);
-      }
-      prev = temp;
-    }
-  }
-  return dp[n];
-}
-
 export function restoreEnglishWord(devanagariWord) {
   if (!devanagariWord || !/[\u0900-\u097F]/.test(devanagariWord)) return null;
 
+  // 1. Organisation and proper names
+  if (ORGANISATION_VOCABULARY[devanagariWord]) {
+    return ORGANISATION_VOCABULARY[devanagariWord];
+  }
+
+  // 2. Program names and phonetic variants (exact)
+  if (PROGRAM_VOCABULARY[devanagariWord]) {
+    return PROGRAM_VOCABULARY[devanagariWord];
+  }
+
+  // 2b. Internal program aliases / abbreviations (exact)
+  if (PROGRAM_ALIASES[devanagariWord]) {
+    return PROGRAM_ALIASES[devanagariWord];
+  }
+
+  // 3. Common English vocabulary (exact match only — no fuzzy rewriting of Hindi words)
   const exact = EXACT_DEVANAGARI_TO_ENGLISH.get(devanagariWord);
   if (exact) return exact;
 
-  if (devanagariWord.length < 4 || ORDINARY_HINDI_WORDS.has(devanagariWord)) {
-    return null;
-  }
-
-  const normInput = normalizeDevanagariPhonetic(devanagariWord);
-  let bestEnglish = null;
-  let bestScore = 0;
-
-  for (const [variant, english] of EXACT_DEVANAGARI_TO_ENGLISH.entries()) {
-    if (variant.length < 4) continue;
-    const normVar = normalizeDevanagariPhonetic(variant);
-    const maxLen = Math.max(normInput.length, normVar.length);
-    if (maxLen === 0 || Math.abs(normInput.length - normVar.length) > 2) continue;
-    const score = 1 - levenshtein(normInput, normVar) / maxLen;
-    if (score > bestScore) {
-      bestScore = score;
-      bestEnglish = english;
-    }
-  }
-
-  return bestScore >= 0.78 ? bestEnglish : null;
+  // 4. Fallback handled by hinglishTransliterate (Hindi-to-Roman transliteration)
+  return null;
 }
