@@ -4,6 +4,28 @@ import { devanagariToHinglish } from "../../../lib/hinglishTransliterate";
 import { loadCmuPhoneticIndex } from "../../../lib/cmuPhoneticMatcher";
 import { recordVoiceSegment } from "../../../lib/voiceCorrectionService";
 
+function extractFinalDelta(rawFinal, lastFinalRaw) {
+  if (!lastFinalRaw) return { delta: rawFinal, stale: false };
+  if (rawFinal === lastFinalRaw || lastFinalRaw.startsWith(`${rawFinal} `)) {
+    return { delta: "", stale: true };
+  }
+  if (rawFinal.startsWith(`${lastFinalRaw} `)) {
+    return { delta: rawFinal.slice(lastFinalRaw.length).trim(), stale: false };
+  }
+  const prevWords = lastFinalRaw.split(/\s+/);
+  const nextWords = rawFinal.split(/\s+/);
+  if (nextWords.length >= prevWords.length) {
+    let matchCount = 0;
+    while (matchCount < prevWords.length && prevWords[matchCount] === nextWords[matchCount]) {
+      matchCount += 1;
+    }
+    if (matchCount >= Math.max(1, prevWords.length - 1) && matchCount < nextWords.length) {
+      return { delta: nextWords.slice(matchCount).join(" "), stale: false };
+    }
+  }
+  return { delta: rawFinal, stale: false };
+}
+
 function getSpeechRecognitionCtor() {
   if (typeof window === "undefined") return null;
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -54,7 +76,7 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
 
       const processedFinals = new Set();
       let lastFinalRaw = "";
-      let lastFinalHinglish = "";
+      let lastFinalDeltaHinglish = "";
       let lastFinalAt = 0;
 
       rec.onresult = (event) => {
@@ -84,13 +106,19 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
           interimRef.current = "";
           setInterimText("");
           const now = Date.now();
-          if (rawFinal === lastFinalRaw && now - lastFinalAt < 2500) return;
+          if (rawFinal === lastFinalRaw && now - lastFinalAt < 4000) return;
+
+          const { delta, stale } = extractFinalDelta(rawFinal, lastFinalRaw);
+          if (stale) return;
+
           lastFinalRaw = rawFinal;
           lastFinalAt = now;
-          const hinglish = devanagariToHinglish(rawFinal);
+          if (!delta) return;
+
+          const hinglish = devanagariToHinglish(delta);
           if (hinglish) {
-            lastFinalHinglish = hinglish;
-            recordVoiceSegment(rawFinal, hinglish);
+            lastFinalDeltaHinglish = hinglish;
+            recordVoiceSegment(delta, hinglish);
             onTranscriptRef.current(hinglish);
           }
         }
@@ -111,7 +139,7 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
 
       rec.onend = () => {
         const leftover = interimRef.current.trim();
-        if (leftover && leftover !== lastFinalHinglish) {
+        if (leftover && leftover !== lastFinalDeltaHinglish && !lastFinalDeltaHinglish.endsWith(leftover)) {
           interimRef.current = "";
           onTranscriptRef.current(leftover);
         }
