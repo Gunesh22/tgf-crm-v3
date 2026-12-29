@@ -131,6 +131,12 @@ function formatShortDate(iso) {
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
+function getCallTypeGroup(callType) {
+  return String(callType || "").toLowerCase().includes("reminder")
+    ? "Reminder Call"
+    : "Sales Call";
+}
+
 function getCurrentMonthRange() {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
@@ -268,7 +274,7 @@ export default function TejSevakTab() {
       );
     return {
       attenders: uniq(rows.map((r) => r.attenderName)),
-      callTypes: uniq(rows.map((r) => r.callType)),
+      callTypes: ["Sales Call", "Reminder Call"],
       calledFors: uniq(rows.map((r) => r.calledFor)),
       callingLists: uniq(rows.map((r) => r.callingList)),
       leadOrigins: uniq(rows.map((r) => r.leadOrigin)),
@@ -327,7 +333,7 @@ export default function TejSevakTab() {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
       if (selectedAttenders.length > 0 && !selectedAttenders.includes(r.attenderName)) return false;
-      if (selectedCallTypes.length > 0 && !selectedCallTypes.includes(r.callType)) return false;
+      if (selectedCallTypes.length > 0 && !selectedCallTypes.includes(getCallTypeGroup(r.callType))) return false;
       if (selectedCalledFors.length > 0 && !selectedCalledFors.includes(r.calledFor)) return false;
       if (selectedCallingLists.length > 0 && !selectedCallingLists.includes(r.callingList)) return false;
       if (selectedLeadOrigins.length > 0 && !selectedLeadOrigins.includes(r.leadOrigin)) return false;
@@ -368,7 +374,6 @@ export default function TejSevakTab() {
     let sales = 0;
     let reminder = 0;
     let fuDone = 0;
-    let fuPending = 0;
     const byAttender = new Map();
     const byOutcome = new Map();
 
@@ -378,7 +383,6 @@ export default function TejSevakTab() {
       else sales += 1;
 
       if (r.followUpStatus === "Done") fuDone += 1;
-      else if (r.followUpStatus === "Overdue" || r.followUpStatus === "Upcoming") fuPending += 1;
 
       const att = r.attenderName || "Unassigned";
       const curAtt = byAttender.get(att) || {
@@ -411,7 +415,6 @@ export default function TejSevakTab() {
       sales,
       reminder,
       fuDone,
-      fuPending,
       attenderSummary,
       attenderChart: attenderSummary.slice(0, 10),
       outcomeChart: Array.from(byOutcome.entries())
@@ -746,11 +749,11 @@ export default function TejSevakTab() {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <button
               type="button"
               onClick={() => openInspectList("Total Calls", "All filtered TejSevak call entries", filteredRows)}
-              className="text-left bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 rounded-xl p-3.5 shadow-2xs transition cursor-pointer"
+              className="text-left bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 rounded-xl p-3.5 shadow-2xs transition cursor-pointer col-span-2 sm:col-span-1"
             >
               <p className="text-[11px] font-semibold text-slate-500 uppercase">Total Calls</p>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{metrics.total}</p>
@@ -782,34 +785,6 @@ export default function TejSevakTab() {
             >
               <p className="text-[11px] font-semibold text-indigo-700 uppercase">Reminder Calls</p>
               <p className="text-2xl font-bold text-indigo-700 mt-1 tabular-nums">{metrics.reminder}</p>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                openInspectList(
-                  "Follow-up Pending",
-                  "Upcoming and Overdue follow-up calls",
-                  filteredRows.filter((r) => r.followUpStatus === "Upcoming" || r.followUpStatus === "Overdue")
-                )
-              }
-              className="text-left bg-white hover:bg-amber-50/50 border border-slate-200 hover:border-amber-300 rounded-xl p-3.5 shadow-2xs transition cursor-pointer"
-            >
-              <p className="text-[11px] font-semibold text-amber-700 uppercase">Follow-up Pending</p>
-              <p className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">{metrics.fuPending}</p>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                openInspectList(
-                  "Follow-up Done",
-                  "Completed follow-up calls",
-                  filteredRows.filter((r) => r.followUpStatus === "Done")
-                )
-              }
-              className="text-left bg-white hover:bg-teal-50/50 border border-slate-200 hover:border-teal-300 rounded-xl p-3.5 shadow-2xs transition cursor-pointer col-span-2 sm:col-span-1"
-            >
-              <p className="text-[11px] font-semibold text-teal-700 uppercase">Follow-up Done</p>
-              <p className="text-2xl font-bold text-teal-700 mt-1 tabular-nums">{metrics.fuDone}</p>
             </button>
           </div>
 
