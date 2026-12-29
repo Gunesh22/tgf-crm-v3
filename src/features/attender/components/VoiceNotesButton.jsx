@@ -52,6 +52,11 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
       rec.interimResults = true;
       rec.continuous = true;
 
+      const processedFinals = new Set();
+      let lastFinalRaw = "";
+      let lastFinalHinglish = "";
+      let lastFinalAt = 0;
+
       rec.onresult = (event) => {
         const finalParts = [];
         const interimParts = [];
@@ -61,6 +66,8 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
           const item = resItem?.[0]?.transcript;
           if (!item) continue;
           if (resItem.isFinal) {
+            if (processedFinals.has(i)) continue;
+            processedFinals.add(i);
             finalParts.push(item);
           } else {
             interimParts.push(item);
@@ -76,8 +83,13 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
         if (rawFinal) {
           interimRef.current = "";
           setInterimText("");
+          const now = Date.now();
+          if (rawFinal === lastFinalRaw && now - lastFinalAt < 2500) return;
+          lastFinalRaw = rawFinal;
+          lastFinalAt = now;
           const hinglish = devanagariToHinglish(rawFinal);
           if (hinglish) {
+            lastFinalHinglish = hinglish;
             recordVoiceSegment(rawFinal, hinglish);
             onTranscriptRef.current(hinglish);
           }
@@ -99,10 +111,11 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
 
       rec.onend = () => {
         const leftover = interimRef.current.trim();
-        if (leftover) {
+        if (leftover && leftover !== lastFinalHinglish) {
           interimRef.current = "";
           onTranscriptRef.current(leftover);
         }
+        interimRef.current = "";
         setInterimText("");
         setListening(false);
       };
