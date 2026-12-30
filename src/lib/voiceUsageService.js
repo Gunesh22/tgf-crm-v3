@@ -10,7 +10,7 @@ function getApiUrl() {
 
 function getStoredUserName() {
   try {
-    const raw = localStorage.getItem("tgf_user") || localStorage.getItem("user");
+    const raw = localStorage.getItem("crm_user");
     if (!raw) return "";
     const parsed = JSON.parse(raw);
     return String(parsed?.name || parsed?.username || "").trim();
