@@ -6,6 +6,7 @@ import {
   reviewVoiceCorrection,
   VOICE_CORRECTIONS_VERSION,
 } from "../../../lib/voiceCorrectionService";
+import { fetchVoiceUsage } from "../../../lib/voiceUsageService";
 
 export function VoiceCorrectionsCard() {
   const [items, setItems] = useState([]);
@@ -16,15 +17,21 @@ export function VoiceCorrectionsCard() {
   const [version, setVersion] = useState(VOICE_CORRECTIONS_VERSION);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [usageItems, setUsageItems] = useState([]);
+  const [usageFilter, setUsageFilter] = useState("all");
 
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetchVoiceCorrections();
+      const [res, usage] = await Promise.all([
+        fetchVoiceCorrections(),
+        fetchVoiceUsage(),
+      ]);
       setItems(res.items);
       setStorageSource(res.source);
       setLimit(res.limit);
       setVersion(res.version);
+      setUsageItems(usage);
     } finally {
       setLoading(false);
     }
@@ -220,6 +227,103 @@ export function VoiceCorrectionsCard() {
             })}
           </div>
         )}
+
+        <div className="pt-4 border-t border-[#E4E7EC] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h4 className="text-[13px] font-semibold text-[#172033]">Voice Usage</h4>
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-[#E4E7EC] text-[11px] font-semibold text-[#475467] tabular-nums">
+                {usageItems.filter((u) => u.usedVoice).length} used / {usageItems.length} total
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              {[
+                { id: "all", label: "All" },
+                { id: "used", label: "Used" },
+                { id: "unused", label: "Not Used" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setUsageFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                    usageFilter === tab.id
+                      ? "bg-[#172033] text-white border-[#172033]"
+                      : "bg-white text-[#475467] border-[#E4E7EC] hover:bg-slate-50"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(() => {
+            const rows = usageItems.filter((u) => {
+              if (usageFilter === "used") return u.usedVoice;
+              if (usageFilter === "unused") return !u.usedVoice;
+              return true;
+            });
+            const fmt = (iso) => {
+              if (!iso) return "—";
+              try {
+                return new Date(iso).toLocaleString("en-IN", {
+                  day: "2-digit",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+              } catch {
+                return "—";
+              }
+            };
+            if (rows.length === 0) {
+              return <p className="text-[12px] text-[#667085]">No usage records yet.</p>;
+            }
+            return (
+              <div className="overflow-x-auto border border-[#E4E7EC] rounded-lg">
+                <table className="w-full text-[12px] text-left">
+                  <thead className="bg-slate-50 text-[#475467] border-b border-[#E4E7EC]">
+                    <tr>
+                      <th className="px-3 py-2 font-semibold">User</th>
+                      <th className="px-3 py-2 font-semibold">App</th>
+                      <th className="px-3 py-2 font-semibold">Status</th>
+                      <th className="px-3 py-2 font-semibold text-right">Taps</th>
+                      <th className="px-3 py-2 font-semibold text-right">Uses</th>
+                      <th className="px-3 py-2 font-semibold">Last Voice</th>
+                      <th className="px-3 py-2 font-semibold">Last Seen</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E4E7EC]">
+                    {rows.map((u) => (
+                      <tr key={u.userKey} className="hover:bg-slate-50/70">
+                        <td className="px-3 py-2 font-medium text-[#172033]">{u.attenderName}</td>
+                        <td className="px-3 py-2 text-[#475467]">
+                          {u.source === "tgf_crm" ? "TGF CRM" : "TejSevak"}
+                        </td>
+                        <td className="px-3 py-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              u.usedVoice
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-slate-100 text-slate-600 border-slate-200"
+                            }`}
+                          >
+                            {u.usedVoice ? "Used" : "Not yet"}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums text-[#344054]">{u.voiceTaps}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-[#344054]">{u.voiceUses}</td>
+                        <td className="px-3 py-2 text-[#667085] whitespace-nowrap">{fmt(u.lastVoiceAt)}</td>
+                        <td className="px-3 py-2 text-[#667085] whitespace-nowrap">{fmt(u.lastSeenAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+        </div>
       </div>
     </div>
   );

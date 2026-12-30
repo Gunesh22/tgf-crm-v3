@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import LoginScreen from './features/auth/LoginScreen';
+import { trackVoiceUsage } from './lib/voiceUsageService';
 import './index.css';
 
 const AttenderWorkspace = lazy(() => import('./features/attender/AttenderWorkspace'));
@@ -49,20 +50,43 @@ function AppRoutes() {
   const { user, logout, loading } = auth;
 
   useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState !== 'visible') return;
+    const name = String(user?.name || '').trim();
+    if (name) trackVoiceUsage('seen', name);
+  }, [user?.name]);
+
+  useEffect(() => {
+    const TARGET_DATE = '2026-12-30';
+    const currentScriptSrc =
+      document.querySelector('script[type="module"][src]')?.getAttribute('src') || '';
+
+    const checkForUpdate = async () => {
       try {
         const now = new Date();
         const pad = (n) => String(n).padStart(2, '0');
         const localDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-        if (localDate === '2026-12-28' && localStorage.getItem('tgf_crm_reloaded_2026_12_28') !== '1') {
-          localStorage.setItem('tgf_crm_reloaded_2026_12_28', '1');
+        if (localDate !== TARGET_DATE || !currentScriptSrc) return;
+        const res = await fetch(`/index.html?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const html = await res.text();
+        const match = html.match(/<script[^>]*type=["']module["'][^>]*src=["']([^"']+)["']/i);
+        const latestScriptSrc = match?.[1] || '';
+        if (latestScriptSrc && latestScriptSrc !== currentScriptSrc) {
           window.location.reload();
         }
       } catch {}
     };
+
+    const intervalId = window.setInterval(() => {
+      void checkForUpdate();
+    }, 10 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void checkForUpdate();
+    };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   if (loading) {

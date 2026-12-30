@@ -3,6 +3,7 @@ import { Mic, Square } from "lucide-react";
 import { devanagariToHinglish } from "../../../lib/hinglishTransliterate";
 import { loadCmuPhoneticIndex } from "../../../lib/cmuPhoneticMatcher";
 import { recordVoiceSegment } from "../../../lib/voiceCorrectionService";
+import { trackVoiceUsage } from "../../../lib/voiceUsageService";
 
 function extractFinalDelta(rawFinal, lastFinalRaw) {
   if (!lastFinalRaw) return { delta: rawFinal, stale: false };
@@ -119,6 +120,7 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
           if (hinglish) {
             lastFinalDeltaHinglish = hinglish;
             recordVoiceSegment(delta, hinglish);
+            trackVoiceUsage("voice_use");
             onTranscriptRef.current(hinglish);
           }
         }
@@ -150,6 +152,7 @@ export default function VoiceNotesButton({ onTranscript, hidden = false }) {
 
       recognitionRef.current = rec;
       setListening(true);
+      trackVoiceUsage("voice_tap");
       rec.start();
     } catch {
       setListening(false);

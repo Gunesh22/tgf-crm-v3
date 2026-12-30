@@ -3,6 +3,7 @@ import clientPromise, { ensureIndexes } from './_lib/mongodb.js';
 const TEJSEVAK_COLLECTION = 'tejsevak_entries';
 const TEJSEVAK_WORKSPACE_COLLECTION = 'tejsevak_workspace';
 const TEJSEVAK_VOICE_CORRECTIONS_COLLECTION = 'tejsevak_voice_corrections';
+const TEJSEVAK_VOICE_USAGE_COLLECTION = 'tejsevak_voice_usage';
 const WORKSPACE_DOC_ID = 'config';
 const VOICE_CORRECTIONS_VERSION = 1;
 const MAX_VOICE_CORRECTIONS = 500;
@@ -254,6 +255,29 @@ export default async function handler(req, res) {
         const rows = docs.map(mapReportRow);
 
         return res.status(200).json({ ok: true, incremental: false, serverTime, rows });
+      }
+
+      if (action === 'voiceUsage') {
+        const docs = await db
+          .collection(TEJSEVAK_VOICE_USAGE_COLLECTION)
+          .find({})
+          .sort({ usedVoice: -1, voiceUses: -1, lastSeenAt: -1 })
+          .limit(500)
+          .toArray();
+
+        const items = docs.map((d) => ({
+          userKey: d.userKey || d._id.toString(),
+          source: d.source === 'tgf_crm' ? 'tgf_crm' : 'tejsevak',
+          attenderName: d.attenderName || '',
+          usedVoice: Boolean(d.usedVoice),
+          voiceTaps: Number(d.voiceTaps || 0),
+          voiceUses: Number(d.voiceUses || 0),
+          firstSeenAt: d.firstSeenAt || '',
+          lastSeenAt: d.lastSeenAt || '',
+          lastVoiceAt: d.lastVoiceAt || '',
+        }));
+
+        return res.status(200).json({ ok: true, total: items.length, items });
       }
 
       if (action === 'voiceCorrections') {
@@ -516,6 +540,46 @@ export default async function handler(req, res) {
           limit: MAX_VOICE_CORRECTIONS,
           version: VOICE_CORRECTIONS_VERSION,
         });
+      }
+
+      if (postAction === 'voiceUsage') {
+        const source = cleanText(body.source, 30) === 'tgf_crm' ? 'tgf_crm' : 'tejsevak';
+        const attenderName = cleanText(body.attenderName, 120);
+        const event = cleanText(body.event, 20);
+        if (!attenderName || (event !== 'seen' && event !== 'voice_tap' && event !== 'voice_use')) {
+          return res.status(400).json({ ok: false, error: 'Valid attenderName and event are required' });
+        }
+        const nowIso = new Date().toISOString();
+        const userKey = `${source}:${attenderName.toLowerCase()}`;
+        const setFields = {
+          source,
+          attenderName,
+          lastSeenAt: nowIso,
+        };
+        const incFields = {};
+        if (event === 'voice_tap') {
+          setFields.usedVoice = true;
+          setFields.lastVoiceAt = nowIso;
+          incFields.voiceTaps = 1;
+        } else if (event === 'voice_use') {
+          setFields.usedVoice = true;
+          setFields.lastVoiceAt = nowIso;
+          incFields.voiceUses = 1;
+        }
+        await db.collection(TEJSEVAK_VOICE_USAGE_COLLECTION).updateOne(
+          { userKey },
+          {
+            $set: setFields,
+            $setOnInsert: {
+              userKey,
+              firstSeenAt: nowIso,
+              ...(event === 'seen' ? { usedVoice: false, lastVoiceAt: '', voiceTaps: 0, voiceUses: 0 } : {}),
+            },
+            ...(Object.keys(incFields).length > 0 ? { $inc: incFields } : {}),
+          },
+          { upsert: true }
+        );
+        return res.status(200).json({ ok: true });
       }
 
       if (postAction === 'reviewVoiceCorrection') {
