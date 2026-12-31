@@ -363,6 +363,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
                   attenders={attenders}
                   settingsOptions={settingsOptions}
                   callLogs={monthCallLogs}
+                  allCallLogs={callLogs}
                   registrations={registrations}
                   callLogsLoading={callLogsLoading}
                   selectedMonth={selectedMonth}
@@ -425,6 +426,7 @@ export default function AdminPanel({ onExit, onAttendersChange }) {
                     attenders={attenders}
                     settingsOptions={settingsOptions}
                     callLogs={monthCallLogs}
+                    allCallLogs={callLogs}
                     registrations={registrations}
                     selectedMonth={selectedMonth}
                     setSelectedMonth={setSelectedMonth}

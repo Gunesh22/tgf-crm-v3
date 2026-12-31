@@ -3,7 +3,11 @@ import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast";
 import { BarChart3, Download, Loader2, Search, X, ChevronDown, Check, Eye } from "lucide-react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from "recharts";
-import { COLORS, createStyledWorkbook, downloadStyledWorkbook, appendSectionSheet, CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, parseTimestamp, getCanonicalStatus, getCanonicalStage, renderVal, isStageNurtureInterested, isStageRegisteredWon, getLocalDateStr, getCanonicalRegistrations, getCanonicalRegisteredPeople, getCanonicalStage6People, getContactPhone, getContactKhoji, formatDateTimeNoSeconds, getContactLeadOrigin, getContactSource, sanitizeSource } from "../utils.jsx";
+import { COLORS, createStyledWorkbook, downloadStyledWorkbook, appendSectionSheet, CONNECTED_STATUSES, NOT_CONNECTED_STATUSES, parseTimestamp, getCanonicalStatus, getCanonicalStage, renderVal, isStageNurtureInterested, isStageRegisteredWon, getLocalDateStr, getCanonicalPhysicalCalls, getCanonicalRegistrations, getCanonicalStage6People, getContactPhone, getContactKhoji, formatDateTimeNoSeconds, getContactLeadOrigin, getContactSource, sanitizeSource } from "../utils.jsx";
+import { getComparisonWindow, computeTrend } from "../utils/periodComparison.js";
+import { useDeferredPeriodStats } from "../hooks/useDeferredPeriodStats.js";
+import { TrendBadge } from "./TrendBadge.jsx";
+import { AnimatedNumber } from "./AnimatedNumber.jsx";
 import { groupRegistrationsTogether, getRegistrationUniqueKey } from "../../../utils/registrationEngine.js";
 import { GroupMemberBadge, GroupViaLabel, getGroupRowClass } from "../../../components/ui/GroupMemberBadge.jsx";
 import { isKhojiAffirmative, isKhojiNegative, resolveLeadOriginOptions, resolveCurrentSourceOptions } from "../../attender/utils.js";
@@ -22,6 +26,7 @@ export default function DashboardTab({
   attenders,
   settingsOptions = { statusOptions: [], sourceOptions: [], calledForOptions: [] },
   callLogs = [],
+  allCallLogs,
   registrations = [],
   callLogsLoading = false,
   secondsAgo = 0,
@@ -272,32 +277,47 @@ export default function DashboardTab({
     return Array.from(statuses).sort().map(s => ({ value: s, label: s }));
   }, [callLogs, settingsOptions]);
 
+  // Per-contact WeakMap cache so switching Dec ↔ Nov ↔ ALL never re-flattens unchanged contacts.
+  const flattenedContactCacheRef = useRef(new WeakMap());
+
   const flattenedLogs = useMemo(() => {
+    const cache = flattenedContactCacheRef.current;
     const list = [];
-    callLogs.forEach(log => {
-      if (log._deleted) return;
+    for (let li = 0; li < callLogs.length; li++) {
+      const log = callLogs[li];
+      if (!log || log._deleted) continue;
 
-      const nameKey = Object.keys(log).find(k => ["name", "lead name", "caller name", "lead"].includes(k.toLowerCase()));
+      const cached = cache.get(log);
+      if (cached) {
+        for (let ci = 0; ci < cached.length; ci++) list.push(cached[ci]);
+        continue;
+      }
+
+      const contactRows = [];
+      const keys = Object.keys(log);
+      let nameKey, phoneKey, phoneFallbackKey, sourceKey, calledForKey, khojiKey, feedbackKey;
+      for (let ki = 0; ki < keys.length; ki++) {
+        const k = keys[ki];
+        const lk = k.toLowerCase();
+        if (!nameKey && (lk === "name" || lk === "lead name" || lk === "caller name" || lk === "lead")) nameKey = k;
+        if (!phoneKey && (lk === "phone" || lk === "mobile" || lk === "whatsapp" || lk === "phone number" || lk === "whatsapp number" || lk === "whatsappno")) phoneKey = k;
+        if (!phoneFallbackKey && (lk.includes("phone") || lk.includes("mobile") || lk.includes("whatsapp"))) phoneFallbackKey = k;
+        if (!sourceKey && (lk === "source" || lk === "sourse" || lk === "source of information" || lk === "source of informiton")) sourceKey = k;
+        if (!calledForKey && (lk === "called for" || lk === "called_for" || lk === "calledfor")) calledForKey = k;
+        if (!khojiKey && (lk === "khoji" || lk === "khoji yes or no" || lk === "khoji yes or no (have you done maha asmani)" || lk === "have you done maha asmani" || lk === "maha asmani" || lk === "mahaasmani" || lk === "have you done mahaasmani")) khojiKey = k;
+        if (!feedbackKey && (lk === "prog. feedback" || lk === "feedback" || lk === "user feedback" || lk === "program feedback")) feedbackKey = k;
+      }
+      if (!phoneKey) phoneKey = phoneFallbackKey;
+
       const contactName = nameKey ? log[nameKey] : "Unknown";
-      const phoneKey = Object.keys(log).find(k => ["phone", "mobile", "whatsapp", "phone number", "whatsapp number", "whatsappno"].includes(k.toLowerCase()))
-        || Object.keys(log).find(k => k.toLowerCase().includes("phone") || k.toLowerCase().includes("mobile") || k.toLowerCase().includes("whatsapp"));
       const contactPhone = phoneKey ? log[phoneKey] : "";
-
-      const sourceKey = Object.keys(log).find(k => ["source", "sourse", "source of information", "source of informiton"].includes(k.toLowerCase()));
       const sourceVal = sourceKey ? String(log[sourceKey] || "").trim() : "";
-
-      const calledForKey = Object.keys(log).find(k => ["called for", "called_for", "calledfor"].includes(k.toLowerCase()));
       const calledForVal = calledForKey ? String(log[calledForKey] || "").trim() : "";
-
-      const khojiKey = Object.keys(log).find(k => ["khoji", "khoji yes or no", "khoji yes or no (have you done maha asmani)", "have you done maha asmani", "maha asmani", "mahaasmani", "have you done mahaasmani"].includes(k.toLowerCase()));
       const khojiVal = log.Khoji || (khojiKey ? String(log[khojiKey] || "").trim() : "");
-
-      const feedbackKey = Object.keys(log).find(k => ["prog. feedback", "feedback", "user feedback", "program feedback"].includes(k.toLowerCase()));
       const feedbackVal = feedbackKey ? String(log[feedbackKey] || "").trim() : "";
+      const baseCreatedAt = parseTimestamp(log.createdAt);
 
-      const getAttemptDate = (val) => {
-        return parseTimestamp(val);
-      };
+      const getAttemptDate = (val) => parseTimestamp(val);
 
       const hasTopHistory = Array.isArray(log.history) && log.history.length > 0;
       const hasAttenderStates = log.attenderStates && typeof log.attenderStates === "object" && Object.keys(log.attenderStates).length > 0;
@@ -307,7 +327,7 @@ export default function DashboardTab({
       if (hasTopHistory) {
         log.history.forEach((h, index) => {
           const canonicalStatus = getCanonicalStatus(h.status || "Pending");
-          const attemptDate = getAttemptDate(h.timestamp || h.date || h.createdAt) || parseTimestamp(log.createdAt);
+          const attemptDate = getAttemptDate(h.timestamp || h.date || h.createdAt) || baseCreatedAt;
           const attId = h.attenderId || log.attenderId || "legacy";
           const attName = h.attenderName || log.attenderName || "Legacy Attender";
           const callKey = `${log.id}_h_${index}`;
@@ -317,7 +337,7 @@ export default function DashboardTab({
             const isQuery = canonicalStatus === "Query" || String(h.callPurpose || h.purpose || "").toUpperCase() === "QUERY";
             const isReminder = canonicalStatus === "Reminder Given" || String(h.callPurpose || h.purpose || "").toUpperCase() === "REMINDER";
             const resolvedCallPurpose = isQuery ? "QUERY" : (isReminder ? "REMINDER" : "SALES");
-            list.push({
+            contactRows.push({
               ...log,
               id: `${log.id}_h_${index}`,
               contactId: log.id,
@@ -337,7 +357,7 @@ export default function DashboardTab({
               callDirection: h.callDirection || h.callType || log.callDirection || log.callType || "outgoing",
               history: log.history || [],
               callbackDate: log.callbackDate || null,
-              createdAt: parseTimestamp(log.createdAt) || attemptDate,
+              createdAt: baseCreatedAt || attemptDate,
               timestamp: attemptDate || new Date(),
               updatedAt: attemptDate || new Date(),
               source: h.source || log.Source || log.source || sourceVal,
@@ -369,13 +389,13 @@ export default function DashboardTab({
 
           if (!attenderHasHistoryInLog && !stateHasHistory && (state.lastCalledAt || (state.status && state.status !== "Pending") || state.remark)) {
             const canonicalStatus = getCanonicalStatus(state.status || "Pending");
-            const attemptDate = getAttemptDate(state.lastCalledAt) || parseTimestamp(log.createdAt);
+            const attemptDate = getAttemptDate(state.lastCalledAt) || baseCreatedAt;
             const callDir = state.callType || state.callDirection || log.callType || log.callDirection || "outgoing";
             const isStateQuery = canonicalStatus === "Query" || String(state.callPurpose || state.purpose || "").toUpperCase() === "QUERY";
             const isStateReminder = canonicalStatus === "Reminder Given" || String(state.callPurpose || state.purpose || "").toUpperCase() === "REMINDER";
             const stateCallPurpose = isStateQuery ? "QUERY" : (isStateReminder ? "REMINDER" : "SALES");
 
-            list.push({
+            contactRows.push({
               ...log,
               id: `${log.id}_${attId}_latest`,
               contactId: log.id,
@@ -395,7 +415,7 @@ export default function DashboardTab({
               callDirection: callDir,
               history: [],
               callbackDate: state.callbackDate || null,
-              createdAt: parseTimestamp(log.createdAt) || attemptDate,
+              createdAt: baseCreatedAt || attemptDate,
               timestamp: attemptDate || new Date(),
               updatedAt: attemptDate || new Date(),
               source: state.Source || state.source || sourceVal,
@@ -409,8 +429,8 @@ export default function DashboardTab({
       } else if (!hasTopHistory) {
         if (log.lastCalledAt || (log.status && log.status !== "Pending") || log.remark) {
           const canonicalStatus = getCanonicalStatus(log.status || "Pending");
-          const attemptDate = getAttemptDate(log.lastCalledAt) || parseTimestamp(log.createdAt);
-          list.push({
+          const attemptDate = getAttemptDate(log.lastCalledAt) || baseCreatedAt;
+          contactRows.push({
             ...log,
             id: `${log.id}_legacy_latest`,
             contactId: log.id,
@@ -428,7 +448,7 @@ export default function DashboardTab({
             callDirection: log.callDirection || log.callType || "outgoing",
             history: [],
             callbackDate: log.callbackDate || null,
-            createdAt: parseTimestamp(log.createdAt) || attemptDate,
+            createdAt: baseCreatedAt || attemptDate,
             timestamp: attemptDate || new Date(),
             updatedAt: attemptDate || new Date(),
             source: log.Source || log.source || sourceVal,
@@ -439,7 +459,10 @@ export default function DashboardTab({
           });
         }
       }
-    });
+
+      cache.set(log, contactRows);
+      for (let ci = 0; ci < contactRows.length; ci++) list.push(contactRows[ci]);
+    }
 
     return list;
   }, [callLogs]);
@@ -531,14 +554,30 @@ export default function DashboardTab({
     return res;
   }, [flattenedLogs, selectedProgramIds, selectedAttenderIds, selectedSources, selectedLeadOrigins, selectedCalledFors, selectedStatuses, selectedCallTypes, selectedKhojiStatuses, dateFrom, dateTo, programs, attenders]);
 
+  // O(1) contact lookup maps to avoid O(registrations * callLogs) scans on date switches
+  const callLogLookups = useMemo(() => {
+    const byId = new Map();
+    const byPhone = new Map();
+    if (Array.isArray(callLogs)) {
+      for (let i = 0; i < callLogs.length; i++) {
+        const x = callLogs[i];
+        if (!x) continue;
+        const id = x.id ?? x._id;
+        if (id != null && !byId.has(String(id))) byId.set(String(id), x);
+        if (x.Phone && !byPhone.has(x.Phone)) byPhone.set(x.Phone, x);
+      }
+    }
+    return { byId, byPhone };
+  }, [callLogs]);
+
   // Helper to extract the true registration event date (ignoring updatedAt modifications)
   const getTrueRegistrationDate = (reg) => {
     if (!reg) return null;
     if (reg.evidence?.timestamp) return reg.evidence.timestamp;
     if (reg.registeredAt && typeof reg.registeredAt !== 'object') return reg.registeredAt;
     const contactId = reg.contactId || reg.leadId || reg.id;
-    if (contactId && Array.isArray(callLogs)) {
-      const c = callLogs.find(x => String(x.id || x._id) === String(contactId) || (x.Phone && x.Phone === reg.phone));
+    if (contactId) {
+      const c = callLogLookups.byId.get(String(contactId)) || (reg.phone ? callLogLookups.byPhone.get(reg.phone) : null);
       if (c && Array.isArray(c.history)) {
         const hMatch = c.history.find(h => {
           const s = String(h.status || h.callStatus || '').toLowerCase();
@@ -551,9 +590,30 @@ export default function DashboardTab({
     return reg.timestamp || reg.date || null;
   };
 
+  // Cache canonical registrations per (date range + filters); cleared whenever upstream arrays change.
+  const regListCacheRef = useRef({ regs: null, logs: null, map: new Map() });
+
   // CANONICAL REGISTRATION DERIVATIONS (SINGLE SOURCE OF TRUTH)
   const programRegistrationsList = useMemo(() => {
-    return getCanonicalRegistrations(registrations, callLogs, {
+    const cache = regListCacheRef.current;
+    if (cache.regs !== registrations || cache.logs !== callLogs) {
+      cache.regs = registrations;
+      cache.logs = callLogs;
+      cache.map.clear();
+    }
+    const key = [
+      dateFrom || "",
+      dateTo || "",
+      selectedAttenderIds.join(","),
+      selectedProgramIds.join(","),
+      selectedSources.join(","),
+      selectedLeadOrigins.join(","),
+      selectedCalledFors.join(",")
+    ].join("|");
+
+    if (cache.map.has(key)) return cache.map.get(key);
+
+    const result = getCanonicalRegistrations(registrations, callLogs, {
       startDate: dateFrom,
       endDate: dateTo,
       selectedAttenderIds,
@@ -562,6 +622,12 @@ export default function DashboardTab({
       selectedLeadOrigins,
       selectedCalledFors
     });
+    if (cache.map.size > 40) {
+      const oldest = cache.map.keys().next().value;
+      cache.map.delete(oldest);
+    }
+    cache.map.set(key, result);
+    return result;
   }, [registrations, callLogs, dateFrom, dateTo, selectedAttenderIds, selectedProgramIds, selectedSources, selectedLeadOrigins, selectedCalledFors]);
 
 
@@ -860,16 +926,17 @@ export default function DashboardTab({
     return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
   }, [filteredLogs]);
 
+  // Reuse already-computed programRegistrationsList instead of running getCanonicalRegistrations a second time
   const registeredPeopleList = useMemo(() => {
-    const list = getCanonicalRegisteredPeople(registrations, callLogs, {
-      startDate: dateFrom,
-      endDate: dateTo,
-      selectedAttenderIds,
-      selectedProgramIds,
-      selectedSources,
-      selectedLeadOrigins,
-      selectedCalledFors
-    });
+    const seenContacts = new Set();
+    const list = [];
+    for (let i = 0; i < programRegistrationsList.length; i++) {
+      const reg = programRegistrationsList[i];
+      if (!seenContacts.has(reg.contactId)) {
+        seenContacts.add(reg.contactId);
+        list.push(reg);
+      }
+    }
     if (!dateFrom && !dateTo) return list;
     return list.filter(person => {
       const rawDate = getTrueRegistrationDate(person);
@@ -877,10 +944,9 @@ export default function DashboardTab({
       const parsed = parseTimestamp(rawDate);
       if (!parsed || isNaN(parsed.getTime())) return false;
       const localStr = getLocalDateStr(parsed);
-      const isLocalMatch = (!dateFrom || localStr >= dateFrom) && (!dateTo || localStr <= dateTo);
-      return isLocalMatch;
+      return (!dateFrom || localStr >= dateFrom) && (!dateTo || localStr <= dateTo);
     });
-  }, [registrations, callLogs, dateFrom, dateTo, selectedAttenderIds, selectedProgramIds, selectedSources, selectedLeadOrigins, selectedCalledFors]);
+  }, [programRegistrationsList, callLogLookups, dateFrom, dateTo]);
 
   const stage6PeopleList = useMemo(() => {
     return getCanonicalStage6People(callLogs, {
@@ -982,6 +1048,83 @@ export default function DashboardTab({
   const totalInterestedCalls = useMemo(() => {
     return filteredLogs.filter(l => l.isHistory && getCanonicalStatus(l.status) === "Interested").length;
   }, [filteredLogs]);
+
+  // Apples-to-apples previous period comparison (MTD vs same days last month, or full month vs prev month)
+  const comparisonWindow = useMemo(() => {
+    if (selectedMonth === "ALL") return null;
+    return getComparisonWindow(dateFrom, dateTo, todayStr);
+  }, [selectedMonth, dateFrom, dateTo, todayStr]);
+
+  const trendFilterKey = useMemo(() => JSON.stringify([
+    selectedAttenderIds,
+    selectedProgramIds,
+    selectedSources,
+    selectedLeadOrigins,
+    selectedCalledFors,
+    selectedStatuses,
+    selectedCallTypes,
+    selectedKhojiStatuses
+  ]), [
+    selectedAttenderIds,
+    selectedProgramIds,
+    selectedSources,
+    selectedLeadOrigins,
+    selectedCalledFors,
+    selectedStatuses,
+    selectedCallTypes,
+    selectedKhojiStatuses
+  ]);
+
+  const sourceLogsForTrends = allCallLogs && allCallLogs.length > 0 ? allCallLogs : callLogs;
+
+  const { prevStats: prevKpiStats, loading: trendsLoading } = useDeferredPeriodStats({
+    enabled: Boolean(comparisonWindow) && !isDataLoading && totalPhysicalCalls >= 10,
+    comparisonWindow,
+    sourceLogs: sourceLogsForTrends,
+    registrations,
+    filterKey: trendFilterKey,
+    computeFn: (candidateLogs) => {
+      const prevCalls = getCanonicalPhysicalCalls(candidateLogs, {
+        startDate: comparisonWindow.prevStart,
+        endDate: comparisonWindow.prevEnd,
+        selectedAttenderIds,
+        selectedProgramIds,
+        selectedSources,
+        selectedLeadOrigins,
+        selectedCalledFors,
+        selectedStatuses,
+        selectedCallTypes,
+        selectedKhojiStatuses
+      });
+      const prevRegs = getCanonicalRegistrations(registrations, candidateLogs, {
+        startDate: comparisonWindow.prevStart,
+        endDate: comparisonWindow.prevEnd,
+        selectedAttenderIds,
+        selectedProgramIds,
+        selectedSources,
+        selectedLeadOrigins,
+        selectedCalledFors
+      });
+      const prevInterestedCount = prevCalls.filter(c => getCanonicalStatus(c.status) === "Interested").length;
+      return {
+        calls: prevCalls.length,
+        registrations: prevRegs.length,
+        interested: prevInterestedCount
+      };
+    }
+  });
+
+  const kpiTrends = useMemo(() => {
+    if (!comparisonWindow || !prevKpiStats) {
+      return { calls: null, registrations: null, interested: null };
+    }
+    const opts = { minCalls: 10, currentTotalCalls: totalPhysicalCalls };
+    return {
+      calls: computeTrend(totalPhysicalCalls, prevKpiStats.calls, opts),
+      registrations: computeTrend(programRegistrationsList.length, prevKpiStats.registrations, opts),
+      interested: computeTrend(totalInterestedCalls, prevKpiStats.interested, opts)
+    };
+  }, [comparisonWindow, prevKpiStats, totalPhysicalCalls, programRegistrationsList.length, totalInterestedCalls]);
 
   const interestedPeopleList = useMemo(() => {
     const map = new Map();
@@ -1620,6 +1763,7 @@ export default function DashboardTab({
           {
             label: "Total Calls",
             value: totalPhysicalCalls,
+            trend: kpiTrends.calls,
             sub: "Physical call events (contact.history)",
             inspectable: true,
             onClickInspect: () => openDashboardInspect(
@@ -1632,6 +1776,7 @@ export default function DashboardTab({
           { 
             label: "Total Registrations", 
             value: programRegistrationsList.length, 
+            trend: kpiTrends.registrations,
             color: "text-emerald-600", 
             sub: "Total program registrations by registration ID", 
             inspectable: true,
@@ -1647,6 +1792,7 @@ export default function DashboardTab({
           { 
             label: "Interested Calls", 
             value: totalInterestedCalls, 
+            trend: kpiTrends.interested,
             color: "text-amber-600", 
             sub: "Calls logged with Interested outcome", 
             inspectable: true,
@@ -1686,7 +1832,12 @@ export default function DashboardTab({
               {isDataLoading ? (
                 <div className="h-8 w-24 bg-slate-200 animate-pulse rounded-md mt-1" />
               ) : (
-                <p className={`text-2xl font-bold ${s.color || "text-slate-900"} mt-1 tabular-nums`}>{s.value}</p>
+                <div className="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
+                  <p className={`text-2xl font-bold ${s.color || "text-slate-900"} tabular-nums leading-tight`}>
+                    <AnimatedNumber value={s.value} />
+                  </p>
+                  <TrendBadge trend={s.trend} comparisonWindow={comparisonWindow} loading={trendsLoading} />
+                </div>
               )}
             </div>
             <p className="text-xs text-slate-400 mt-1">{s.sub}</p>

@@ -18,6 +18,10 @@ import { EditModal } from "../../attender/components/EditModal";
 import { PresetBarWidget } from "./PresetBarWidget.jsx";
 import { PresetSummaryCards } from "./PresetSummaryCards.jsx";
 import { PresetBuilderModal } from "./PresetBuilderModal.jsx";
+import { getComparisonWindow, computeTrend } from "../utils/periodComparison.js";
+import { useDeferredPeriodStats } from "../hooks/useDeferredPeriodStats.js";
+import { TrendBadge } from "./TrendBadge.jsx";
+import { AnimatedNumber } from "./AnimatedNumber.jsx";
 
 function MonthlySection({ title, subtitle, action, children, defaultOpen = true }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -396,6 +400,7 @@ const SOURCE_PALETTE = MASTER_PALETTE;
 
 export default function MonthlyReportTab({
   callLogs = [],
+  allCallLogs,
   registrations = [],
   programs = [],
   attenders = [],
@@ -956,6 +961,99 @@ export default function MonthlyReportTab({
 
     return stats;
   }, [allAttempts, programRegistrationsList]);
+
+  // Apples-to-apples previous period comparison (MTD vs same days last month, or full month vs prev month)
+  const comparisonWindow = React.useMemo(() => {
+    if (selectedMonth === "ALL") return null;
+    return getComparisonWindow(startDate, endDate, todayStr);
+  }, [selectedMonth, startDate, endDate, todayStr]);
+
+  const trendFilterKey = React.useMemo(() => JSON.stringify([
+    selectedAttenderIds,
+    selectedProgramIds,
+    selectedSources,
+    selectedLeadOrigins,
+    selectedCalledFors,
+    selectedStatuses,
+    selectedCallTypes,
+    selectedKhojiStatuses,
+    selectedCallPurposes
+  ]), [
+    selectedAttenderIds,
+    selectedProgramIds,
+    selectedSources,
+    selectedLeadOrigins,
+    selectedCalledFors,
+    selectedStatuses,
+    selectedCallTypes,
+    selectedKhojiStatuses,
+    selectedCallPurposes
+  ]);
+
+  const sourceLogsForTrends = allCallLogs && allCallLogs.length > 0 ? allCallLogs : callLogs;
+
+  const { prevStats: prevKpiStats, loading: trendsLoading } = useDeferredPeriodStats({
+    enabled: Boolean(comparisonWindow) && allAttempts.length >= 10,
+    comparisonWindow,
+    sourceLogs: sourceLogsForTrends,
+    registrations,
+    filterKey: trendFilterKey,
+    computeFn: (candidateLogs) => {
+      const prevAttempts = getCanonicalPhysicalCalls(candidateLogs, {
+        startDate: comparisonWindow.prevStart,
+        endDate: comparisonWindow.prevEnd,
+        selectedAttenderIds,
+        selectedProgramIds,
+        selectedSources,
+        selectedLeadOrigins,
+        selectedCalledFors,
+        selectedStatuses,
+        selectedCallTypes,
+        selectedKhojiStatuses,
+        selectedCallPurposes
+      });
+      const prevRegs = getCanonicalRegistrations(registrations, candidateLogs, {
+        startDate: comparisonWindow.prevStart,
+        endDate: comparisonWindow.prevEnd,
+        selectedAttenderIds,
+        selectedProgramIds,
+        selectedSources,
+        selectedLeadOrigins,
+        selectedCalledFors
+      });
+
+      const prevConnected = prevAttempts.filter(c => classifyCallStatus(c.status) === "CONNECTED").length;
+      const prevDayMap = {};
+      prevAttempts.forEach(c => {
+        if (c.timestamp) {
+          const dStr = c.timestamp.toLocaleDateString("en-IN");
+          prevDayMap[dStr] = (prevDayMap[dStr] || 0) + 1;
+        }
+      });
+      const prevDayCounts = Object.values(prevDayMap);
+      const prevAvgDailyCalls = prevDayCounts.length > 0
+        ? Math.round(prevDayCounts.reduce((a, b) => a + b, 0) / prevDayCounts.length)
+        : 0;
+
+      return {
+        avgDailyCalls: prevAvgDailyCalls,
+        connectedCalls: prevConnected,
+        registrations: prevRegs.length
+      };
+    }
+  });
+
+  const kpiTrends = React.useMemo(() => {
+    if (!comparisonWindow || !prevKpiStats) {
+      return { avgDailyCalls: null, connectedCalls: null, registrations: null };
+    }
+    const opts = { minCalls: 10, currentTotalCalls: allAttempts.length };
+    return {
+      avgDailyCalls: computeTrend(metrics.avgCallsPerDay, prevKpiStats.avgDailyCalls, opts),
+      connectedCalls: computeTrend(metrics.connectedCalls, prevKpiStats.connectedCalls, opts),
+      registrations: computeTrend(programRegistrationsList.length, prevKpiStats.registrations, opts)
+    };
+  }, [comparisonWindow, prevKpiStats, allAttempts.length, metrics.avgCallsPerDay, metrics.connectedCalls, programRegistrationsList.length]);
 
   const section1 = React.useMemo(() => {
     const list = [
@@ -2682,7 +2780,12 @@ export default function MonthlyReportTab({
                   <p className="text-[11px] font-semibold text-slate-500 group-hover:text-indigo-700 uppercase tracking-wider">Average Daily Calls</p>
                   <Eye size={13} className="text-slate-300 group-hover:text-indigo-500 transition-colors shrink-0" />
                 </div>
-                <p className="text-2xl font-bold text-slate-900 tracking-tight mt-1 tabular-nums">{metrics.avgCallsPerDay}</p>
+                <div className="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
+                  <p className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums leading-tight">
+                    <AnimatedNumber value={metrics.avgCallsPerDay} />
+                  </p>
+                  <TrendBadge trend={kpiTrends.avgDailyCalls} comparisonWindow={comparisonWindow} loading={trendsLoading} />
+                </div>
               </div>
               <p className="text-[11px] text-slate-400 font-medium mt-2">Calculated per active day</p>
             </div>
@@ -2738,7 +2841,12 @@ export default function MonthlyReportTab({
                   <p className="text-[11px] font-semibold text-slate-500 group-hover:text-emerald-700 uppercase tracking-wider">Unique Connected Calls</p>
                   <Eye size={13} className="text-slate-300 group-hover:text-emerald-500 transition-colors shrink-0" />
                 </div>
-                <p className="text-2xl font-bold text-slate-900 tracking-tight mt-1 tabular-nums">{metrics.connectedCalls}</p>
+                <div className="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
+                  <p className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums leading-tight">
+                    <AnimatedNumber value={metrics.connectedCalls} />
+                  </p>
+                  <TrendBadge trend={kpiTrends.connectedCalls} comparisonWindow={comparisonWindow} loading={trendsLoading} />
+                </div>
               </div>
               <p className="text-[11px] text-emerald-600 font-medium mt-2">Successful responses</p>
             </div>
@@ -2769,9 +2877,14 @@ export default function MonthlyReportTab({
               title="Click to inspect registrations"
             >
               <div className="flex items-start justify-between">
-                <div>
+                <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-slate-500 group-hover:text-blue-700 uppercase tracking-wider">Total Registrations</p>
-                  <p className="text-2xl font-bold text-blue-600 tracking-tight mt-1 tabular-nums">{programRegistrationsList.length}</p>
+                  <div className="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
+                    <p className="text-2xl font-bold text-blue-600 tracking-tight tabular-nums leading-tight">
+                      <AnimatedNumber value={programRegistrationsList.length} />
+                    </p>
+                    <TrendBadge trend={kpiTrends.registrations} comparisonWindow={comparisonWindow} loading={trendsLoading} />
+                  </div>
                 </div>
                 <button
                   type="button"
